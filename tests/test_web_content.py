@@ -351,6 +351,20 @@ def test_chat_persons_have_persona_and_private_facts(cfg, content, web):
     assert "web.chat_private" in _codes(check_web_texts(cfg, Texts(broken), content.terms, content.texts))
 
 
+def test_chat_persons_have_a_scope_for_referrals(cfg, content, web, export):
+    """Each person says what they are in charge of, so a colleague who cannot answer refers to the right one."""
+    from planspiel.web_content import filter_hits
+
+    spec = export["content.json"]["server"]["filter"]
+    for figure, entry in web.subtree("web.chat").items():
+        assert entry.get("zustaendig"), figure
+        assert filter_hits(spec, entry["zustaendig"]) == [], figure
+        assert export["content.json"]["server"]["chat"][figure]["zustaendig"] == entry["zustaendig"]
+    broken = copy.deepcopy(web.data)
+    del broken["web"]["chat"]["it"]["zustaendig"]
+    assert "web.chat_scope" in _codes(check_web_texts(cfg, Texts(broken), content.terms, content.texts))
+
+
 def test_chat_knowledge_is_server_only_and_resolves(cfg, content, export):
     """What a person knows goes only to the server: the story sentences of their dialogue and scene."""
     always = export["content.json"]["always"]
