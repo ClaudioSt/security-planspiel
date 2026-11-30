@@ -197,6 +197,8 @@ def test_feedback_ids_are_stable(web):
 BADGES = {
     "spurensucher", "geschlossene_kette", "lueckenlos", "volle_abwehr", "unverwundbar", "kopfrechner",
     "augenmass", "im_budget", "kurs_gehalten", "audit_bestanden", "benutzerfreundlich",
+    # chat with the virtual persons
+    "gute_kinderstube", "rundgang", "zielsicher", "menschenkenner", "nicht_mit_mir",
 }
 
 
@@ -209,14 +211,14 @@ def test_badges_have_texts(web):
 
 def test_hidden_badges_are_marked(web):
     hidden = {key for key, badge in web.subtree("web.badges").items() if badge.get("hidden")}
-    assert hidden == {"kurs_gehalten", "audit_bestanden", "benutzerfreundlich"}
+    assert hidden == {"kurs_gehalten", "audit_bestanden", "benutzerfreundlich", "menschenkenner", "nicht_mit_mir"}
 
 
 def test_hidden_badges_name_an_event_of_the_config(cfg, content, web):
     events = {event.id for events in cfg.events.values() for event in events}
     for key, badge in web.subtree("web.badges").items():
         if badge.get("hidden"):
-            assert badge.get("event") in events, key
+            assert badge.get("event") in events or badge.get("chat") is True, key
     broken = _with(web, "web.badges.kurs_gehalten.event", "gibt_es_nicht")
     assert "web.badge_event" in _codes(check_web_texts(cfg, broken, content.terms))
 
@@ -325,3 +327,58 @@ def test_point_labels_for_every_entry_kind(web):
         "prognosis_wrong", "calc_right", "calc_wrong", "reality_right", "reality_wrong", "badge",
     }
     assert kinds <= set(labels)
+
+
+CHAT_FIGURES = {"it", "weber", "produktion", "konstruktion"}
+
+
+def test_chat_persons_have_persona_and_private_facts(cfg, content, web):
+    """Chat with the virtual persons: each figure has a persona and private facts (small talk, easter eggs)."""
+    chat = web.subtree("web.chat")
+    assert set(chat) == CHAT_FIGURES
+    for figure, entry in chat.items():
+        assert figure in web.subtree("web.cast")
+        assert entry["persona"] and entry["stil"]
+        ids = [fact["id"] for fact in entry["privat"]]
+        assert len(ids) >= 2 and len(set(ids)) == len(ids), figure
+        assert all(fact["text"] for fact in entry["privat"])
+    assert sum(fact.get("egg", False) for entry in chat.values() for fact in entry["privat"]) >= 4
+    broken = copy.deepcopy(web.data)
+    broken["web"]["chat"]["gibt_es_nicht"] = broken["web"]["chat"]["it"]
+    assert "web.chat_figure" in _codes(check_web_texts(cfg, Texts(broken), content.terms, content.texts))
+    broken = copy.deepcopy(web.data)
+    broken["web"]["chat"]["it"]["privat"].append(dict(broken["web"]["chat"]["it"]["privat"][0]))
+    assert "web.chat_private" in _codes(check_web_texts(cfg, Texts(broken), content.terms, content.texts))
+
+
+def test_chat_knowledge_is_server_only_and_resolves(cfg, content, export):
+    """What a person knows goes only to the server: the story sentences of their dialogue and scene."""
+    always = export["content.json"]["always"]
+    server = export["content.json"]["server"]
+    assert "chat" not in always["web"]
+    chat = server["chat"]
+    assert set(chat) == CHAT_FIGURES
+    for figure, entry in chat.items():
+        assert entry["persona"] and entry["stil"] and entry["name"]
+        for fact in entry["facts"]:
+            node = content.texts.get(fact["source"])
+            assert isinstance(node, list) and 0 <= fact["index"] < len(node), figure
+        assert len(entry["facts"]) >= 6, figure
+        assert all("text" in p and "id" in p for p in entry["private"])
+    # the IT lead knows every sentence his dialogue quotes
+    web = load_web_texts(REPO_ROOT / "content" / "web.toml")
+    quoted = {(q["quelle"], q["index"]) for q in web.subtree("web.dialoge.it")["fragen"] if "quelle" in q}
+    assert quoted <= {(f["source"], f["index"]) for f in chat["it"]["facts"]}
+
+
+def test_chat_filter_matches_the_story_giveaway_check(cfg, content, export):
+    """The server filters every chat answer with the same forbidden terms as the story documents."""
+    from planspiel.web_content import filter_hits
+
+    spec = export["content.json"]["server"]["filter"]
+    assert set(spec) == {"substrings", "tokens", "compounds"}
+    attack_names = [content.texts.get(f"attacks.{a}.revealed.name") for a in cfg.attacks]
+    for name in attack_names + list(cfg.attacks):
+        assert filter_hits(spec, f"Das klingt nach {name}.")
+    for path, text in _strings(export["content.json"]["always"]["story"]):
+        assert filter_hits(spec, text) == giveaway_hits(text, content.terms, tuple(cfg.attacks), profile="story"), path
