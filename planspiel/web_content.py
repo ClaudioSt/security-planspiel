@@ -137,8 +137,16 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
     event_ids = {event.id for events in cfg.events.values() for event in events}
     badges = web.subtree("web.badges") if web.has("web.badges") else {}
     for badge_id, badge in badges.items():
-        if isinstance(badge, dict) and badge.get("hidden") and badge.get("event") not in event_ids:
+        if isinstance(badge, dict) and badge.get("hidden") and badge.get("event") not in event_ids and badge.get("chat") is not True:
             issues.append(Issue("error", "web.badge_event", f"web.badges.{badge_id}.event", "Verdecktes Abzeichen ohne gültiges Ereignis"))
+
+    chat = web.subtree("web.chat") if web.has("web.chat") else {}
+    for figure, entry in chat.items():
+        if figure not in cast:
+            issues.append(Issue("error", "web.chat_figure", f"web.chat.{figure}", "Figur fehlt in web.cast"))
+        ids = [fact.get("id") for fact in entry.get("privat", [])]
+        if len(set(ids)) != len(ids) or not all(ids):
+            issues.append(Issue("error", "web.chat_private", f"web.chat.{figure}.privat", "Private Fakten brauchen eindeutige ids"))
 
     cases = {case.id: case for case in (cfg.risk_matrix.cases if cfg.risk_matrix else ())}
     werte = web.subtree("web.werte") if web.has("web.werte") else {}
@@ -175,12 +183,70 @@ def _without(node: Dict, *keys: str) -> Dict:
     return copied
 
 
+def filter_spec(cfg: Config, terms: GiveawayTerms) -> Dict:
+    """The story-profile forbidden terms as plain lists, so the server can filter chat answers the same way."""
+    ids = [attack_id.lower() for attack_id in cfg.attacks]
+    substrings = {term.lower() for term in terms.substrings} | {name for name in ids if len(name) >= 5}
+    tokens = {term.lower() for term in terms.tokens} | {name for name in ids if len(name) < 5}
+    substrings -= {term.lower() for term in terms.story_exception_substrings}
+    tokens -= {term.lower() for term in terms.story_exception_tokens}
+    return {
+        "substrings": sorted(substrings),
+        "tokens": sorted(tokens),
+        "compounds": [[first.lower(), second.lower()] for first, second in terms.compounds],
+    }
+
+
+def filter_hits(spec: Dict, text: str) -> List[str]:
+    """Reference implementation of the server's answer filter; equals giveaway_hits with the story profile."""
+    from planspiel.texts import _WORD, normalize_for_matching
+
+    normalised = normalize_for_matching(text)
+    hits = {term for term in spec["substrings"] if term in normalised}
+    hits |= set(spec["tokens"]) & set(re.findall(rf"{_WORD}+", normalised))
+    for first, second in spec["compounds"]:
+        if re.search(rf"(?<!{_WORD}){re.escape(first)}[\s-]*{re.escape(second)}", normalised):
+            hits.add(f"{first}-{second}")
+    return sorted(hits)
+
+
+def chat_knowledge(web: Texts) -> Dict:
+    """Per chat figure: persona, style, the story sentences of their dialogue and scene, private facts."""
+    chat = web.subtree("web.chat") if web.has("web.chat") else {}
+    scenes = web.subtree("web.szenen") if web.has("web.szenen") else {}
+    dialogues = web.subtree("web.dialoge") if web.has("web.dialoge") else {}
+    cast = web.subtree("web.cast") if web.has("web.cast") else {}
+    out = {}
+    for figure, entry in chat.items():
+        refs: List[tuple] = []
+        for question in dialogues.get(figure, {}).get("fragen", []):
+            if "quelle" in question:
+                refs.append((question["quelle"], question["index"]))
+        for scene in scenes.values():
+            if scene.get("figur") == figure:
+                for obj in scene.get("objekte", {}).values():
+                    if "quelle" in obj:
+                        refs.append((obj["quelle"], obj["index"]))
+        for extra in entry.get("quellen", []):
+            refs.append((extra["quelle"], extra["index"]))
+        facts = [{"source": source, "index": index} for source, index in dict.fromkeys(refs)]
+        out[figure] = {
+            "name": cast.get(figure, {}).get("name", figure),
+            "role": cast.get(figure, {}).get("role", ""),
+            "persona": entry["persona"],
+            "stil": entry["stil"],
+            "facts": facts,
+            "private": [{"id": f["id"], "text": f["text"], "egg": bool(f.get("egg", False))} for f in entry.get("privat", [])],
+        }
+    return out
+
+
 def build_content(cfg: Config, content_dir: Path) -> Dict:
     texts = load_texts(content_dir / "texte.toml")
     web = load_web_texts(content_dir / WEB_FILE)
     clues = load_clues(content_dir / "clues.toml")
 
-    web_public = _without(web.subtree("web"), "reveal")
+    web_public = _without(web.subtree("web"), "reveal", "chat")
     werte = web_public.get("werte", {})
     web_public["werte"] = {value_id: _without(entry, "faelle") for value_id, entry in werte.items()}
 
@@ -210,7 +276,11 @@ def build_content(cfg: Config, content_dir: Path) -> Dict:
         case.id: {**cheatsheet["cases"][case.id], "band": case.band, "goal": case.goal}
         for case in (cfg.risk_matrix.cases if cfg.risk_matrix else ())
     }
+    from planspiel.texts import load_content
+
     server = {
+        "chat": chat_knowledge(web),
+        "filter": filter_spec(cfg, load_content(content_dir).terms),
         "cases": cases,
         "bands": [{"id": band.id, "min_k": band.minimum} for band in cfg.risk_matrix.bands] if cfg.risk_matrix else [],
         "value_cases": {value_id: dict(entry.get("faelle", {})) for value_id, entry in werte.items()},

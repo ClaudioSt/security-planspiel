@@ -378,7 +378,8 @@ def test_chat_filter_matches_the_story_giveaway_check(cfg, content, export):
     spec = export["content.json"]["server"]["filter"]
     assert set(spec) == {"substrings", "tokens", "compounds"}
     attack_names = [content.texts.get(f"attacks.{a}.revealed.name") for a in cfg.attacks]
-    for name in attack_names + list(cfg.attacks):
-        assert filter_hits(spec, f"Das klingt nach {name}.")
+    story_allowed = {t.lower() for t in content.terms.story_exception_tokens}
+    for name in attack_names + [a for a in cfg.attacks if a.lower() not in story_allowed]:
+        assert filter_hits(spec, f"Das klingt nach {name}."), name
     for path, text in _strings(export["content.json"]["always"]["story"]):
         assert filter_hits(spec, text) == giveaway_hits(text, content.terms, tuple(cfg.attacks), profile="story"), path
