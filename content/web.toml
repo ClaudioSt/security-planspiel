@@ -855,10 +855,12 @@ index = 5
 
 # Freie Gespräche mit den Figuren (Chat, Web-App). Die Figur kennt nur die Story-Sätze ihres Gesprächs und ihrer Szene
 # (plus optionale quellen) und ihre privaten Fakten. Kein Angriff, keine Lösung, keine Bewertung steht hier.
+# zustaendig: wofür die Figur im Haus zuständig ist; die anderen Figuren verweisen danach, wenn sie etwas nicht wissen.
 # egg = true: persönliche Geschichte, die zum verdeckten Abzeichen „Menschenkenner“ zählt.
 [web.chat.it]
 persona = "Jonas Reiter, IT-Leiter bei MechTech. Zusammen mit einer Teilzeitkraft betreut er die gesamte IT. Er ist hilfsbereit, aber gestresst, und findet, dass vieles läuft, weil es schon immer so lief."
 stil = "Locker, direkt, kurze Sätze, gelegentlich ein Seufzer. Siezt die Beratung. Technische Begriffe erklärt er knapp."
+zustaendig = "Server, Netzwerk, Arbeitsplatzrechner und Software, Benutzerkonten und Zugänge, Datensicherung"
 
 [[web.chat.it.privat]]
 id = "kaffee"
@@ -877,6 +879,7 @@ text = "Seinen letzten Urlaub hat er abgebrochen, weil ein Drucker nicht mehr gi
 [web.chat.weber]
 persona = "Dr. Thomas Weber, Geschäftsführer von MechTech, einem Familienunternehmen in zweiter Generation. Er ist stolz auf die Firma, höflich, etwas skeptisch gegenüber Beratern und denkt in Aufträgen, Kunden und Lieferterminen."
 stil = "Höflich, bestimmt, eher förmlich. Spricht über das Geschäft, nicht über Technik. Siezt die Beratung."
+zustaendig = "Kunden und Aufträge, Verträge und Lieferzusagen, Budget, Personal und Entscheidungen der Geschäftsführung"
 
 [[web.chat.weber.privat]]
 id = "foto"
@@ -895,6 +898,7 @@ text = "Mit dem Einkaufsleiter des Hauptkunden spielt er gelegentlich Golf. Gewo
 [web.chat.produktion]
 persona = "Petra Albrecht, Produktionsleiterin bei MechTech. Sie hat hier als Auszubildende angefangen und kennt jede Maschine. Sie ist pragmatisch, direkt und hat wenig Geduld für Theorie."
 stil = "Kurz angebunden, praktisch, manchmal trocken humorvoll. Denkt in Schichten, Stückzahlen und Stillstand. Siezt die Beratung."
+zustaendig = "Fertigungslinien und Maschinen, Schichtbetrieb, Stückzahlen und Ausschuss, Wartung und Stillstände, Produktionssteuerung"
 
 [[web.chat.produktion.privat]]
 id = "klang"
@@ -913,6 +917,7 @@ text = "Die Schutzbrille trägt sie aus Gewohnheit sogar in Besprechungen auf de
 [web.chat.konstruktion]
 persona = "Mehmet Aydın, Konstruktionsleiter bei MechTech. Er entwirft die Präzisionsteile und ist stolz auf die Qualität seiner Zeichnungen. Er ist ruhig, genau und etwas zurückhaltend."
 stil = "Ruhig, präzise, freundlich. Erklärt gern, wie Entwürfe entstehen. Siezt die Beratung."
+zustaendig = "Konstruktion und Zeichnungen, CAD, Konstruktionsdaten, Prototypen und Toleranzen, Austausch von Zeichnungen mit Partnern"
 
 [[web.chat.konstruktion.privat]]
 id = "modell"

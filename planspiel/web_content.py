@@ -144,6 +144,8 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
     for figure, entry in chat.items():
         if figure not in cast:
             issues.append(Issue("error", "web.chat_figure", f"web.chat.{figure}", "Figur fehlt in web.cast"))
+        if not str(entry.get("zustaendig", "")).strip():
+            issues.append(Issue("error", "web.chat_scope", f"web.chat.{figure}.zustaendig", "Zuständigkeit fehlt (für Verweise auf die richtige Person)"))
         ids = [fact.get("id") for fact in entry.get("privat", [])]
         if len(set(ids)) != len(ids) or not all(ids):
             issues.append(Issue("error", "web.chat_private", f"web.chat.{figure}.privat", "Private Fakten brauchen eindeutige ids"))
@@ -211,7 +213,7 @@ def filter_hits(spec: Dict, text: str) -> List[str]:
 
 
 def chat_knowledge(web: Texts) -> Dict:
-    """Per chat figure: persona, style, the story sentences of their dialogue and scene, private facts."""
+    """Per chat figure: persona, style, scope, the story sentences of their dialogue and scene, private facts."""
     chat = web.subtree("web.chat") if web.has("web.chat") else {}
     scenes = web.subtree("web.szenen") if web.has("web.szenen") else {}
     dialogues = web.subtree("web.dialoge") if web.has("web.dialoge") else {}
@@ -235,6 +237,7 @@ def chat_knowledge(web: Texts) -> Dict:
             "role": cast.get(figure, {}).get("role", ""),
             "persona": entry["persona"],
             "stil": entry["stil"],
+            "zustaendig": entry.get("zustaendig", ""),
             "facts": facts,
             "private": [{"id": f["id"], "text": f["text"], "egg": bool(f.get("egg", False))} for f in entry.get("privat", [])],
         }
