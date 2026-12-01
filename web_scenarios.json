@@ -1,0 +1,17 @@
+{
+  "_comment": "Szenarien der Web-App (WEB-03). Das Spiel vor Ort kennt nur simulation_config.json; diese Datei ist kein Druck-Input. Je Sitzung zieht die Web-App ein Szenario nach weight. overrides: Teilbaum, der über simulation_config.json gelegt wird (Listen ersetzen ganz). value_cases: abweichende Fälle der Geschäftsführung je Wert und Schutzziel. chains: je Angriff des Szenarios der Unternehmenswert und das Schutzziel, die ihn für Angreifer lohnend machen. paper: identisch mit dem Spiel vor Ort, ohne overrides.",
+  "default": "standard",
+  "scenarios": {
+    "standard": {
+      "paper": true,
+      "weight": 1,
+      "overrides": {},
+      "value_cases": {},
+      "chains": [
+        { "attack": "ransomware", "value": "auftragsdaten", "goal": "i" },
+        { "attack": "ot", "value": "fertigung", "goal": "a" },
+        { "attack": "exfil", "value": "konstruktionsdaten", "goal": "c" }
+      ]
+    }
+  }
+}

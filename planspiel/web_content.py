@@ -30,6 +30,7 @@ PLACEHOLDERS = {"beratung"}
 GOALS = ("c", "i", "a")
 EXPRESSIONS = ("neutral", "erfreut", "besorgt")
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
+_CHAIN_TEXT = re.compile(r"web\.szenarien\.[^.]+\.ketten\.[^.]+\.")
 # Player-facing sheets only; facilitator sheets (cheat sheet, schedule, debrief guide, was-neu, Probelauf) stay out.
 PLAYER_SHEETS = ("angriff", "budget", "ros", "teamheft", "register", "tracking", "welle", "backup_recovery", "karten", "eventkarten", "labels")
 REQUIRED_MENTOR = ("intro", "analyse", "uebung", "planung", "welle", "fenster", "abschluss", "debrief")
@@ -172,8 +173,10 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
         for name in _PLACEHOLDER.findall(text):
             if name not in PLACEHOLDERS:
                 issues.append(Issue("error", "web.placeholder", key, f"Unbekannter Platzhalter {{{name}}}"))
-        if key.startswith("web.reveal."):
-            own = key.split(".")[2]
+        parts = key.split(".")
+        # Revealed with the wave: the headlines and the chain texts of a scenario (risk, motive) of one attack.
+        own = parts[2] if key.startswith("web.reveal.") else parts[4] if _CHAIN_TEXT.match(key) else None
+        if own is not None:
             others = tuple(a for a in attack_ids if a != own)
             hits = [h for h in giveaway_hits(text, terms, others, profile="story") if h in {o.lower() for o in others}]
             hits += _other_attack_terms(text, own, terms)
@@ -320,14 +323,23 @@ def chat_knowledge(web: Texts) -> Dict:
     return out
 
 
-def build_content(cfg: Config, content_dir: Path) -> Dict:
+def build_content(cfg: Config, content_dir: Path, scenario_id: str | None = None, scenario: Dict | None = None) -> Dict:
+    """`cfg` is the config of the scenario; with a scenario the waves carry their chain and the server its overview."""
+    from planspiel.web_scenarios import scenario_chains, scenario_value_cases
+
     texts = load_texts(content_dir / "texte.toml")
     web = load_web_texts(content_dir / WEB_FILE)
     clues = load_clues(content_dir / "clues.toml") + load_web_clues(content_dir / WEB_CLUES_FILE)
 
-    web_public = _without(web.subtree("web"), "reveal", "chat")
+    # Scenario names and chains never go into the always-visible part: they would tell which attacks come.
+    web_public = _without(web.subtree("web"), "reveal", "chat", "szenarien")
     werte = web_public.get("werte", {})
     web_public["werte"] = {value_id: _without(entry, "faelle") for value_id, entry in werte.items()}
+    chains = scenario_chains(cfg, web, scenario) if scenario is not None else []
+    value_cases = (
+        scenario_value_cases(web, scenario) if scenario is not None
+        else {value_id: dict(entry.get("faelle", {})) for value_id, entry in werte.items()}
+    )
 
     story = copy.deepcopy(texts.subtree("story"))
     # The printed request is addressed to the consultancy of the paper round; the web app fills in its brand.
@@ -348,6 +360,13 @@ def build_content(cfg: Config, content_dir: Path) -> Dict:
             "headlines": web.subtree(f"web.reveal.{attack_id}"),
             "events": {event.id: texts.subtree(f"events.{event.id}") for event in cfg.events.get(wave.wave_id, [])},
         }
+        for chain in chains:
+            if chain["wave_id"] == wave.wave_id:
+                own = web.subtree(f"web.szenarien.{scenario_id}.ketten.{attack_id}")
+                waves[str(wave.wave_id)]["chain"] = {
+                    "value": chain["value"], "goal": chain["goal"], "band": chain["band"],
+                    "risk": own["risiko"], "motive": own["motiv"],
+                }
     final = {event.id: texts.subtree(f"final_events.{event.id}") for event in cfg.final_events}
 
     cheatsheet = texts.subtree("sheets.cheatsheet")
@@ -362,7 +381,7 @@ def build_content(cfg: Config, content_dir: Path) -> Dict:
         "filter": filter_spec(cfg, load_content(content_dir).terms),
         "cases": cases,
         "bands": [{"id": band.id, "min_k": band.minimum} for band in cfg.risk_matrix.bands] if cfg.risk_matrix else [],
-        "value_cases": {value_id: dict(entry.get("faelle", {})) for value_id, entry in werte.items()},
+        "value_cases": value_cases,
         "clues": [
             {
                 "attack": clue.attack,
@@ -375,4 +394,9 @@ def build_content(cfg: Config, content_dir: Path) -> Dict:
             for clue in clues
         ],
     }
+    if scenario is not None:
+        server["scenario"] = {
+            "id": scenario_id, "name": web.get(f"web.szenarien.{scenario_id}.name"),
+            "paper": bool(scenario.get("paper")), "chains": chains,
+        }
     return {"schema": 1, "always": always, "waves": waves, "final": final, "server": server}

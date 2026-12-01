@@ -890,6 +890,25 @@ antwort = "Morgens ist er manchmal träge. Die IT hat dazu etwas notiert."
 quelle = "web.funde.tickets.zeilen"
 index = 6
 
+# Szenarien der Web-App (web_scenarios.json): Name für die Spielleitung und je Angriff die Kette vom Unternehmenswert
+# zum Angriff. risiko: was dem Wert droht; motiv: warum sich der Angriff für Angreifer lohnt. Beides erscheint erst
+# mit der Auflösung der Welle und darf wie web.reveal.<angriff> nur den eigenen Angriff nennen. Der Name erreicht
+# nur die Spielleitung, nie die Spielenden.
+[web.szenarien.standard]
+name = "Standard (wie vor Ort)"
+
+[web.szenarien.standard.ketten.ransomware]
+risiko = "Aufträge, Stücklisten und Fertigungsparameter sind nach einem Vorfall nicht mehr verlässlich oder nicht mehr da."
+motiv = "Ohne verlässliche Daten steht der Betrieb, und jeder Tag Verzug kostet Vertragsstrafen. Wer so unter Druck steht, zahlt eher: Das macht MechTech für Erpresser lohnend."
+
+[web.szenarien.standard.ketten.ot]
+risiko = "Die Fertigungslinien stehen still, und die Lieferungen an den Hauptkunden bleiben aus."
+motiv = "MechTech liefert termingenau an einen einzigen großen Kunden. Wer die Fertigung in der Hand hat, hält das stärkste Druckmittel gegen die Firma."
+
+[web.szenarien.standard.ketten.exfil]
+risiko = "Konstruktionsdaten und Prototypen für den Hauptkunden gelangen in fremde Hände."
+motiv = "Die Zeichnungen sind das Kapital von MechTech und führen direkt zu den Entwicklungen des Hauptkunden. Für Wettbewerber ist der kleine Zulieferer der leichtere Weg dorthin."
+
 # Fundstücke vor Ort (nur Web-App): Aushänge, Listen und Bücher, die es in den gedruckten Unterlagen nicht gibt.
 # Jede Zeile lässt sich wie ein Story-Satz anheften (Quelle web.funde.<id>.zeilen). Welche Zeilen Hinweise sind,
 # steht nur in content/web_clues.toml (Server); die übrigen Zeilen sind Alltag und damit Köder.

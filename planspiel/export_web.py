@@ -276,22 +276,42 @@ class WebContentError(ValueError):
 
 
 def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> Dict[str, Dict]:
-    from planspiel.texts import load_content
-    from planspiel.texts import load_clues
+    """Files of the export by relative path. `config.json` and `content.json` are the default scenario (the paper
+    game); every other scenario of `web_scenarios.json` gets `scenarios/<id>/config.json` and `content.json`, and
+    `scenarios.json` lists them with their draw weights (WEB-03)."""
+    from planspiel.config import config_from_raw
+    from planspiel.texts import load_clues, load_content
     from planspiel.web_content import (
         WEB_CLUES_FILE, WEB_FILE, build_content, check_web_clues, check_web_texts, load_web_clues, load_web_texts,
     )
+    from planspiel.web_scenarios import SCENARIOS_FILE, check_scenarios, load_scenarios, scenario_raw_config
 
     config_path = FsPath(config_path)
     content_dir = FsPath(content_dir) if content_dir else config_path.parent / "content"
     cfg = load_config(config_path)
+    base_raw = read_raw_config(config_path)
     content_files = load_content(content_dir)
     web = load_web_texts(content_dir / WEB_FILE)
+    scenarios_path = config_path.parent / SCENARIOS_FILE
+    scenario_data = load_scenarios(scenarios_path)
     issues = check_web_texts(cfg, web, content_files.terms, content_files.texts)
     issues += check_web_clues(cfg, web, load_web_clues(content_dir / WEB_CLUES_FILE), load_clues(content_dir / "clues.toml"))
+    issues += check_scenarios(base_raw, scenario_data, web)
     if issues:
         raise WebContentError(issues)
-    content = build_content(cfg, content_dir)
+
+    default_id = scenario_data["default"]
+    files: Dict[str, Dict] = {}
+    index = {"default": default_id, "scenarios": {}}
+    for scenario_id, scenario in scenario_data["scenarios"].items():
+        raw = scenario_raw_config(base_raw, scenario)
+        scenario_cfg = config_from_raw(raw, f"{SCENARIOS_FILE}:{scenario_id}")
+        scenario_content = build_content(scenario_cfg, content_dir, scenario_id, scenario)
+        prefix = "" if scenario_id == default_id else f"scenarios/{scenario_id}/"
+        files[f"{prefix}config.json"] = _jsonable(raw)
+        files[f"{prefix}content.json"] = scenario_content
+        index["scenarios"][scenario_id] = {"weight": scenario["weight"], "paper": bool(scenario.get("paper")), "dir": prefix.rstrip("/")}
+    content = files["content.json"]
     golden = build_golden(cfg)
     manifest = {
         "schema": SCHEMA,
@@ -302,13 +322,9 @@ def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> D
         "content_sha256": hashlib.sha256(
             json.dumps(content, ensure_ascii=False, sort_keys=True).encode("utf-8")
         ).hexdigest(),
+        "scenarios": sorted(index["scenarios"]),
     }
-    return {
-        "config.json": _jsonable(read_raw_config(config_path)),
-        "content.json": content,
-        "golden.json": golden,
-        "manifest.json": manifest,
-    }
+    return {**files, "scenarios.json": index, "golden.json": golden, "manifest.json": manifest}
 
 
 def write_export(config_path: FsPath, out_dir: FsPath) -> Dict[str, Dict]:
@@ -317,5 +333,6 @@ def write_export(config_path: FsPath, out_dir: FsPath) -> Dict[str, Dict]:
     export = build_export(config_path)
     for name, data in export.items():
         text = json.dumps(data, ensure_ascii=False, indent=None if name == "golden.json" else 2, sort_keys=False)
+        (out_dir / name).parent.mkdir(parents=True, exist_ok=True)
         (out_dir / name).write_text(text + "\n", encoding="utf-8", newline="\n")
     return export

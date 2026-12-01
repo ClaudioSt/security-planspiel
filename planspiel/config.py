@@ -232,8 +232,12 @@ def check_config(raw: Dict, source: str, hand_calc_level: str = "error") -> None
 
 def load_config(path: Path, hand_calc_level: str = "error") -> Config:
     """`hand_calc_level="warning"` loads a config whose only defects are hand-calc findings (for reports that judge them)."""
-    raw = read_raw_config(path)
-    check_config(raw, str(path), hand_calc_level)
+    return config_from_raw(read_raw_config(path), str(path), hand_calc_level)
+
+
+def config_from_raw(raw: Dict, source: str, hand_calc_level: str = "error") -> Config:
+    """Checked config from an already parsed raw config (numbers as int or Fraction), e.g. a web scenario."""
+    check_config(raw, source, hand_calc_level)
     from planspiel.validate import scale_factors
 
     ws, rs = scale_factors(raw)
