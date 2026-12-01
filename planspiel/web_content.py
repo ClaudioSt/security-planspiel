@@ -346,6 +346,19 @@ def attack_texts(texts: Texts, web: Texts, attack_id: str, scenario_id: str | No
     return revealed
 
 
+def case_texts(texts: Texts, web: Texts, case_id: str, scenario_id: str | None = None) -> Dict:
+    """Case and answer of the management for one business case: from the cheat sheet (texte.toml) or web.faelle
+    (cases only a web scenario has), with the scenario's own answer laid over it when it moves the case's band."""
+    if web.has(f"web.faelle.{case_id}"):
+        found = copy.deepcopy(web.subtree(f"web.faelle.{case_id}"))
+    else:
+        found = copy.deepcopy(texts.subtree(f"sheets.cheatsheet.cases.{case_id}"))
+    own_key = f"web.szenarien.{scenario_id}.faelle.{case_id}"
+    if scenario_id is not None and web.has(own_key):
+        found.update(copy.deepcopy(web.subtree(own_key)))
+    return found
+
+
 def build_content(
     cfg: Config, content_dir: Path, scenario_id: str | None = None, scenario: Dict | None = None, pool=None,
 ) -> Dict:
@@ -357,7 +370,7 @@ def build_content(
     clues = load_clues(content_dir / "clues.toml") + load_web_clues(content_dir / WEB_CLUES_FILE)
 
     # Scenario names and chains never go into the always-visible part: they would tell which attacks come.
-    web_public = _without(web.subtree("web"), "reveal", "chat", "szenarien", "angriffe")
+    web_public = _without(web.subtree("web"), "reveal", "chat", "szenarien", "angriffe", "faelle")
     werte = web_public.get("werte", {})
     web_public["werte"] = {value_id: _without(entry, "faelle") for value_id, entry in werte.items()}
     chains = scenario_chains(cfg, web, scenario) if scenario is not None else []
@@ -394,9 +407,8 @@ def build_content(
                 }
     final = {event.id: texts.subtree(f"final_events.{event.id}") for event in cfg.final_events}
 
-    cheatsheet = texts.subtree("sheets.cheatsheet")
     cases = {
-        case.id: {**cheatsheet["cases"][case.id], "band": case.band, "goal": case.goal}
+        case.id: {**case_texts(texts, web, case.id, scenario_id), "band": case.band, "goal": case.goal}
         for case in (cfg.risk_matrix.cases if cfg.risk_matrix else ())
     }
     from planspiel.texts import load_content

@@ -293,7 +293,7 @@ def test_pool_covers_every_attack_and_its_stems(base_raw, data):
     from planspiel.web_scenarios import build_pool
 
     pool = build_pool(base_raw, data)
-    assert set(pool.attack_ids) == {"ransomware", "ot", "exfil", "manipulation"}
+    assert set(pool.attack_ids) == {"ransomware", "ot", "exfil", "manipulation", "uebernahme"}
     assert pool.countermeasures["manipulation"] == {"M5", "M1", "M7"}
     assert {"manipul", "manipulation", "ot"} <= set(pool.forbidden())
     assert "manipul" not in pool.forbidden("manipulation") and "ransomware" in pool.forbidden("manipulation")
@@ -364,3 +364,70 @@ def test_cli_writes_a_scenario_config_the_balance_tools_can_load(tmp_path, capsy
     cfg = load_config(out)
     assert [wave.attack_id for wave in cfg.waves] == ["ransomware", "manipulation", "exfil"]
     assert main(["web-szenario", "--name", "gibt_es_nicht", "--out", str(out)]) == 1
+
+
+# --- third scenario: the design data are the crown jewel ---
+def test_third_scenario_moves_the_crown_jewel_to_the_design_data(base_raw, data, web):
+    """Same attack on the design data as on paper, but here it is the big one: its unprotected damage puts the
+    business case into the highest band, and the management says so in its own answer."""
+    cfg = _cfg(base_raw, data, "entwicklung")
+    paper = load_config(CONFIG_PATH)
+    chains = {chain["attack"]: chain for chain in scenario_chains(cfg, web, data["scenarios"]["entwicklung"])}
+    assert chains["exfil"]["value"] == "konstruktionsdaten" and chains["exfil"]["band"] == "high"
+    paper_chains = {chain["attack"]: chain for chain in scenario_chains(paper, web, data["scenarios"]["standard"])}
+    assert paper_chains["exfil"]["band"] == "medium"
+    from planspiel import rules
+
+    assert rules.unprotected_damage(cfg.attacks["exfil"]) > rules.unprotected_damage(paper.attacks["exfil"])
+    assert main_goals(cfg, "uebernahme") == ["c"] and chains["uebernahme"]["value"] == "kundenbeziehung"
+    # IAM/PAM is hardly asked for on paper; here it is the main answer to the first attack
+    assert {entry.measure for entry in cfg.waves[0].bonus_measures} == {"M1", "M3"}
+    assert web.get("web.szenarien.entwicklung.faelle.design_data.answer")
+
+
+def test_practice_wave_is_the_same_in_every_scenario(base_raw, data):
+    """The practice wave comes before the first attack; a scenario that changed it would give itself away. Its bonus
+    measures therefore stay out of every real wave of every scenario (the config check enforces that per scenario)."""
+    practice_bonus = {entry["measure"] for entry in base_raw["practice"]["wave"]["bonus_measures"]}
+    for scenario_id, scenario in data["scenarios"].items():
+        assert "practice" not in scenario["overrides"], scenario_id
+        cfg = _cfg(base_raw, data, scenario_id)
+        assert not practice_bonus & {entry.measure for wave in cfg.waves for entry in wave.bonus_measures}, scenario_id
+
+
+def test_case_texts_of_a_scenario(base_raw, data, web):
+    """A business case only a scenario has needs its texts; a case whose band differs from paper needs its own answer."""
+    from planspiel.texts import load_content
+    from planspiel.web_content import case_texts
+
+    texts = load_content(REPO_ROOT / "content").texts
+    assert case_texts(texts, web, "customer_data", "entwicklung")["answer"]
+    assert case_texts(texts, web, "design_data", "entwicklung")["answer"] != case_texts(texts, web, "design_data", "standard")["answer"]
+    assert case_texts(texts, web, "design_data", "entwicklung")["case"] == case_texts(texts, web, "design_data")["case"]
+    for path in (("faelle", "customer_data"), ("szenarien", "entwicklung", "faelle", "design_data")):
+        broken = copy.deepcopy(web.data)
+        node = broken["web"]
+        for part in path[:-1]:
+            node = node[part]
+        del node[path[-1]]
+        assert "scenario.case_text" in _codes(check_scenarios(base_raw, data, Texts(broken), texts)), path
+
+
+def test_every_scenario_shows_the_same_world_before_the_first_wave(export, data):
+    """Documents, finds, clue list, chat knowledge and answer filter are the same in every scenario. What differs
+    before the first wave is only what the management answers about the damage of a loss: that is the signal the
+    players are meant to read."""
+    standard = export["content.json"]
+    for scenario_id in data["scenarios"]:
+        if scenario_id == data["default"]:
+            continue
+        content = export[f"scenarios/{scenario_id}/content.json"]
+        assert content["always"] == standard["always"], scenario_id
+        for part in ("clues", "chat", "filter"):
+            assert content["server"][part] == standard["server"][part], (scenario_id, part)
+        assert "faelle" not in content["always"]["web"]
+        assert len(export[f"scenarios/{scenario_id}/golden.json"]["cases"]) > 100
+    third = export["scenarios/entwicklung/content.json"]["server"]
+    assert third["cases"]["design_data"]["band"] == "high" and standard["server"]["cases"]["design_data"]["band"] == "medium"
+    assert third["value_cases"]["kundenbeziehung"]["c"] == "customer_data"
+    assert "customer_data" not in standard["server"]["cases"]

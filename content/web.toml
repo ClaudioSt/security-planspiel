@@ -318,6 +318,11 @@ headline_case_1 = "Fehlerhafte Teile von MechTech beim Hauptkunden entdeckt"
 headline_case_2 = "MechTech entdeckt veränderte Fertigungsprogramme rechtzeitig"
 headline_case_3 = "MechTech ruft einen Teil seiner Lieferungen zurück"
 
+[web.reveal.uebernahme]
+headline_case_1 = "Kundendaten und Angebote von MechTech in fremden Händen"
+headline_case_2 = "MechTech stoppt Zugriff auf Vertriebskonto rechtzeitig"
+headline_case_3 = "Fremde lesen Teile der Kundendaten von MechTech mit"
+
 # Angriffe, die es nur in der Web-App gibt (web_scenarios.json). Aufbau wie attacks.<id>.revealed in texte.toml;
 # die Texte erscheinen erst mit dem Start der Welle und dürfen nur den eigenen Angriff nennen.
 [web.angriffe.manipulation]
@@ -332,6 +337,23 @@ case_3 = "Ihr mindert die Auswirkungen teilweise."
 M5 = "OT/IT-Segmentierung versperrt den Weg vom Büro zu den Steuerungen"
 M1 = "IAM/PAM regelt, wer Fertigungsprogramme ändern darf"
 M7 = "Patch Management schließt die Lücke, über die die Angreifer an die Steuerungen kamen"
+
+[web.angriffe.uebernahme]
+name = "Kontoübernahme in der Cloud"
+narrative = "Ein Programm auf dem Notebook eines Vertriebsmitarbeiters von MechTech hat seine Zugangsdaten mitgelesen. Angreifer melden sich damit an seinem Cloud-Konto an. Mit seiner Anmeldung lesen sie Kundendaten, Angebote und Preise mit, ohne dass im Haus etwas ausfällt. Ob der Zugriff rechtzeitig auffällt und wie viel abfließt, ermittelt ihr jetzt anhand eurer Sicherheitsmaßnahmen."
+cia_rationale = "Bei einer Kontoübernahme zählt Vertraulichkeit (C) am meisten: Die Angreifer lesen mit, was nur der Vertrieb sehen soll. Integrität (I) und Verfügbarkeit (A) zählen weniger, denn die Systeme laufen weiter."
+case_1 = "Eure Maßnahmen reichen nicht aus, die Angreifer lesen ungestört mit."
+case_2 = "Ihr bemerkt den fremden Zugriff und sperrt das Konto, bevor Daten abfließen."
+case_3 = "Ihr mindert die Auswirkungen teilweise."
+
+[web.angriffe.uebernahme.bonus_reasons]
+M1 = "IAM/PAM verlangt eine zweite Bestätigung bei der Anmeldung und begrenzt, was ein Konto sehen darf"
+M3 = "EDR/XDR erkennt Programme, die Anmeldedaten vom Notebook stehlen"
+
+# Fälle der Geschäftsführung, die es nur in Web-Szenarien gibt (Aufbau wie sheets.cheatsheet.cases in texte.toml).
+[web.faelle.customer_data]
+case = "Angebote, Preise und Ansprechpartner aus dem Vertrieb landen bei Fremden."
+answer = "Unangenehm, und der eine oder andere Auftrag geht uns verloren. Die Produktion läuft aber weiter."
 
 # Abzeichen (Gamification, zählt nie in die Spielwertung). Bedingungen und Punkte stehen in der Web-App
 # (data/gamification.json); hidden = an ein Ereignis (event) gebunden; der Server zeigt den Text erst ab dessen Welle.
@@ -949,6 +971,26 @@ motiv = "MechTech lebt davon, dass jedes Teil auf wenige Tausendstel Millimeter 
 risiko = "Konstruktionsdaten und Prototypen für den Hauptkunden gelangen in fremde Hände."
 motiv = "Die Zeichnungen sind das Kapital von MechTech und führen direkt zu den Entwicklungen des Hauptkunden. Für Wettbewerber ist der kleine Zulieferer der leichtere Weg dorthin."
 
+# Drittes Szenario: Das Kronjuwel sind die Konstruktionsdaten für den Hauptkunden. Der Fall dazu liegt hier im
+# höchsten Band (vor Ort im mittleren), deshalb eine eigene Antwort der Geschäftsführung.
+[web.szenarien.entwicklung]
+name = "Entwicklungspartner (vertrauliche Daten)"
+
+[web.szenarien.entwicklung.faelle.design_data]
+answer = "Der Prototyp für den Hauptkunden ist unser Aushängeschild. Landen diese Daten bei einem Wettbewerber, verlieren wir das Folgeprojekt und womöglich den Kunden. Das wird sehr teuer."
+
+[web.szenarien.entwicklung.ketten.uebernahme]
+risiko = "Kundendaten, Angebote und Preise aus dem Vertrieb werden von Fremden mitgelesen."
+motiv = "Wer weiß, was MechTech welchem Kunden zu welchem Preis anbietet, kann gezielt unterbieten oder das Wissen weiterverkaufen. Ein einzelnes Vertriebskonto in der Cloud ist dafür der bequemste Einstieg."
+
+[web.szenarien.entwicklung.ketten.ot]
+risiko = "Die Fertigungslinien stehen still, und die Lieferungen an den Hauptkunden bleiben aus."
+motiv = "MechTech liefert termingenau an einen einzigen großen Kunden. Wer die Fertigung in der Hand hat, hält ein starkes Druckmittel gegen die Firma."
+
+[web.szenarien.entwicklung.ketten.exfil]
+risiko = "Die Konstruktionsdaten des Prototyps für den Hauptkunden gelangen in fremde Hände."
+motiv = "MechTech entwickelt für den Hauptkunden mit. Die Zeichnungen verraten, woran dieser als Nächstes arbeitet: Für Wettbewerber ist das mehr wert als alles andere im Haus, und der kleine Zulieferer ist der leichtere Weg dorthin."
+
 # Fundstücke vor Ort (nur Web-App): Aushänge, Listen und Bücher, die es in den gedruckten Unterlagen nicht gibt.
 # Jede Zeile lässt sich wie ein Story-Satz anheften (Quelle web.funde.<id>.zeilen). Welche Zeilen Hinweise sind,
 # steht nur in content/web_clues.toml (Server); die übrigen Zeilen sind Alltag und damit Köder.
@@ -963,6 +1005,7 @@ zeilen = [
     "Letzte Woche haben mehrere Kolleginnen und Kollegen auf den Link in einer angeblichen Paketbenachrichtigung geklickt. Passiert ist zum Glück nichts.",
     "Fundsache: Ein Regenschirm wartet am Empfang auf seine Besitzerin oder seinen Besitzer.",
     "Das Passwort für das Gäste-WLAN hängt am Empfang aus.",
+    "Neu im Vertrieb? Das Passwort für die Vertriebs-Cloud geben die Kolleginnen und Kollegen weiter. Bitte nicht auf Zettel schreiben.",
 ]
 
 [web.funde.tickets]
@@ -979,6 +1022,10 @@ zeilen = [
     "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv, darunter eines mit Administratorrechten.",
     "Steuerungsrechner an Linie zwei: Der Hersteller liefert für das Betriebssystem keine Updates mehr.",
     "Fertigungsprogramme liegen in einem Ordner, in den alle aus Produktion und Konstruktion schreiben dürfen. Wer eine Datei zuletzt geändert hat, wird nicht festgehalten.",
+    "Anmeldung an der Vertriebs-Cloud: Benutzername und Passwort genügen, eine zweite Bestätigung ist nicht eingerichtet.",
+    "Auf dem Notebook eines Vertriebsmitarbeiters lief wochenlang ein Programm, das Passwörter mitliest. Der Virenschutz hat es nicht gemeldet.",
+    "In der Vertriebs-Cloud darf jedes Konto aus dem Vertrieb sämtliche Kundendaten und Angebote herunterladen.",
+    "Kaffeemaschine im Serverraum: Entkalkung fällig.",
 ]
 
 [web.funde.schichtbuch]

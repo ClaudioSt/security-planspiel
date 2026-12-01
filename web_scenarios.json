@@ -1,5 +1,5 @@
 {
-  "_comment": "Szenarien der Web-App (WEB-03). Das Spiel vor Ort kennt nur simulation_config.json; diese Datei ist kein Druck-Input. Je Sitzung zieht die Web-App ein Szenario nach weight. overrides: Teilbaum, der über simulation_config.json gelegt wird (Listen ersetzen ganz). value_cases: abweichende Fälle der Geschäftsführung je Wert und Schutzziel. chains: je Angriff des Szenarios der Unternehmenswert und das Schutzziel, die ihn für Angreifer lohnend machen. paper: identisch mit dem Spiel vor Ort, ohne overrides. Ein Wert null in overrides entfernt den Schlüssel. giveaway: zusätzliche verbotene Wortstämme je Web-Angriff (Lint der Web-Texte und Antwortfilter des Chats), über alle Szenarien hinweg.",
+  "_comment": "Szenarien der Web-App (WEB-03). Das Spiel vor Ort kennt nur simulation_config.json; diese Datei ist kein Druck-Input. Je Sitzung zieht die Web-App ein Szenario nach weight. overrides: Teilbaum, der über simulation_config.json gelegt wird (Listen ersetzen ganz). value_cases: abweichende Fälle der Geschäftsführung je Wert und Schutzziel. chains: je Angriff des Szenarios der Unternehmenswert und das Schutzziel, die ihn für Angreifer lohnend machen. paper: identisch mit dem Spiel vor Ort, ohne overrides. Ein Wert null in overrides entfernt den Schlüssel. giveaway: zusätzliche verbotene Wortstämme je Web-Angriff (Lint der Web-Texte und Antwortfilter des Chats), über alle Szenarien hinweg. Fälle der Geschäftsführung, die es nur in einem Szenario gibt, haben ihre Texte in web.toml (web.faelle); ein Szenario kann die Antwort eines Falls überschreiben, wenn es sein Band ändert (web.szenarien.<id>.faelle).",
   "default": "standard",
   "scenarios": {
     "standard": {
@@ -200,12 +200,191 @@
           "goal": "c"
         }
       ]
+    },
+    "entwicklung": {
+      "weight": 1,
+      "overrides": {
+        "attacks": {
+          "ransomware": null,
+          "uebernahme": {
+            "base_severity": 8,
+            "s_unit": 15,
+            "kz_at_full_damage": -8,
+            "kz_at_full_mitigation": 8,
+            "cia_impact": {
+              "c": -3,
+              "i": -1,
+              "a": 0
+            },
+            "mitigation_cap": 8,
+            "allow_recovery": false
+          },
+          "ot": {
+            "s_unit": 22
+          },
+          "exfil": {
+            "s_unit": 40
+          }
+        },
+        "waves": [
+          {
+            "id": 1,
+            "attack_id": "uebernahme",
+            "weights": {
+              "c": 0.5,
+              "i": 0.3,
+              "a": 0.2
+            },
+            "e_threshold": 20,
+            "bonus_measures": [
+              {
+                "measure": "M1",
+                "min_level": 2,
+                "bonus": 6
+              },
+              {
+                "measure": "M3",
+                "min_level": 2,
+                "bonus": 5
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "attack_id": "ot",
+            "weights": {
+              "c": 0.2,
+              "i": 0.2,
+              "a": 0.6
+            },
+            "e_threshold": 20,
+            "bonus_measures": [
+              {
+                "measure": "M5",
+                "min_level": 2,
+                "bonus": 9
+              },
+              {
+                "measure": "M7",
+                "min_level": 2,
+                "bonus": 3
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "attack_id": "exfil",
+            "weights": {
+              "c": 0.5,
+              "i": 0.3,
+              "a": 0.2
+            },
+            "e_threshold": 24,
+            "bonus_measures": [
+              {
+                "measure": "M1",
+                "min_level": 2,
+                "bonus": 4
+              },
+              {
+                "measure": "M2",
+                "min_level": 2,
+                "bonus": 6
+              },
+              {
+                "measure": "M8",
+                "min_level": 2,
+                "bonus": 3
+              }
+            ]
+          }
+        ],
+        "risk_matrix": {
+          "cases": [
+            {
+              "id": "design_data",
+              "band": "high",
+              "goal": "c",
+              "like_attack": "exfil"
+            },
+            {
+              "id": "audit_findings",
+              "band": "low",
+              "goal": "c"
+            },
+            {
+              "id": "data_trust",
+              "band": "high",
+              "goal": "i"
+            },
+            {
+              "id": "production_day",
+              "band": "medium",
+              "goal": "a"
+            },
+            {
+              "id": "production_days",
+              "band": "high",
+              "goal": "a"
+            },
+            {
+              "id": "production_week",
+              "band": "high",
+              "goal": "a",
+              "like_attack": "ot"
+            },
+            {
+              "id": "oem_hold",
+              "band": "high",
+              "goal": "a"
+            },
+            {
+              "id": "single_pc",
+              "band": "low",
+              "goal": "a"
+            },
+            {
+              "id": "customer_data",
+              "band": "medium",
+              "goal": "c",
+              "like_attack": "uebernahme"
+            }
+          ]
+        }
+      },
+      "value_cases": {
+        "kundenbeziehung": {
+          "c": "customer_data"
+        }
+      },
+      "chains": [
+        {
+          "attack": "uebernahme",
+          "value": "kundenbeziehung",
+          "goal": "c"
+        },
+        {
+          "attack": "ot",
+          "value": "fertigung",
+          "goal": "a"
+        },
+        {
+          "attack": "exfil",
+          "value": "konstruktionsdaten",
+          "goal": "c"
+        }
+      ]
     }
   },
   "giveaway": {
     "manipulation": [
       "manipul",
       "sabot"
+    ],
+    "uebernahme": [
+      "kontoübernahme",
+      "kontouebernahme",
+      "gekapert"
     ]
   }
 }

@@ -199,3 +199,37 @@ quote = "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv"
 why = "Vergessene Konten mit weitreichenden Rechten erlauben Änderungen, die niemand einer Person zuordnen kann."
 measures = ["M1"]
 weight = 2
+
+# Angriff nur in Web-Szenarien: Kontoübernahme in der Cloud
+
+[[clue]]
+attack = "uebernahme"
+source = "web.funde.tickets.zeilen"
+quote = "Benutzername und Passwort genügen, eine zweite Bestätigung ist nicht eingerichtet"
+why = "Ein erbeutetes Passwort allein öffnet die Vertriebsdaten: Die Anmeldung ist nicht zusätzlich abgesichert."
+measures = ["M1"]
+weight = 2
+
+[[clue]]
+attack = "uebernahme"
+source = "web.funde.tickets.zeilen"
+quote = "darf jedes Konto aus dem Vertrieb sämtliche Kundendaten und Angebote herunterladen"
+why = "Jedes einzelne Konto reicht für alle Daten: Die Rechte sind nicht auf das Nötige begrenzt."
+measures = ["M1"]
+weight = 2
+
+[[clue]]
+attack = "uebernahme"
+source = "web.funde.tickets.zeilen"
+quote = "lief wochenlang ein Programm, das Passwörter mitliest"
+why = "Ein Programm stiehlt Anmeldedaten vom Endgerät, und der Virenschutz bemerkt es nicht."
+measures = ["M3"]
+weight = 3
+
+[[clue]]
+attack = "uebernahme"
+source = "web.funde.aushang.zeilen"
+quote = "Das Passwort für die Vertriebs-Cloud geben die Kolleginnen und Kollegen weiter"
+why = "Ein Passwort, das im Team weitergegeben wird, gehört niemandem: Wer es einmal hat, kommt an alle Vertriebsdaten."
+measures = ["M1"]
+weight = 2

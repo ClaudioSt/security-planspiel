@@ -18,9 +18,13 @@ Balance of a scenario: write its config as a candidate and hand it to the existi
     uv run planspiel web-szenario --name <id> --out build/<id>.json
     uv run planspiel gate --config build/<id>.json
     uv run pytest tests -m balance --planspiel-config build/<id>.json
-`test_the_configured_clue_mapping_is_complete` does not apply to a scenario with a web-only attack: it reads the
-printed clue matrix (clues.toml), which knows only the paper attacks; tests/test_web_content.py checks instead that a
-find hints at every bonus measure of every attack of every scenario.
+Two checks of tests/test_strategies.py do not apply to a scenario with other attacks than the paper game:
+`test_the_configured_clue_mapping_is_complete` and `test_the_good_strategy_is_derived_from_the_clues` read the printed
+clue matrix (clues.toml) and the reference strategy derived from it, which know only the paper attacks.
+tests/test_web_content.py checks instead that a find hints at every bonus measure of every attack of every scenario.
+What the balance runs taught so far: a measure that is a bonus in two waves of a scenario, or a cheap one that is
+already popular, becomes near mandatory; a small mitigation cap makes every point of protection worth more customer
+satisfaction, so overspending starts to pay; and the practice wave keeps its bonus measures to itself.
 """
 import copy
 import json
@@ -163,6 +167,7 @@ def check_scenarios(base_raw: Dict, data: Dict, web: Texts, texts: Texts | None 
             continue
         issues += _check_chains(cfg, web, scenario, scenario_id, werte)
         issues += _check_attack_texts(cfg, web, texts, scenario_id)
+        issues += _check_case_texts(base_raw, cfg, web, texts, scenario_id)
     if not any(isinstance(s, dict) and isinstance(s.get("weight"), int) and s["weight"] > 0 for s in scenarios.values()):
         issues.append(Issue("error", "scenario.weight", "scenarios", "Kein Szenario kann gezogen werden"))
     pool = build_pool(base_raw, data)
@@ -172,6 +177,31 @@ def check_scenarios(base_raw: Dict, data: Dict, web: Texts, texts: Texts | None 
     known = set(scenarios)
     for scenario_id in (set(web.subtree("web.szenarien")) if web.has("web.szenarien") else set()) - known:
         issues.append(Issue("error", "scenario.text", f"web.szenarien.{scenario_id}", "Text ohne Szenario"))
+    return issues
+
+
+def _check_case_texts(base_raw: Dict, cfg: Config, web: Texts, texts: Texts | None, scenario_id: str) -> List[Issue]:
+    """Every business case of the scenario has its case and answer; a case whose band differs from the paper game
+    needs its own answer, because the answer of the management is what tells the players how much is at stake."""
+    issues: List[Issue] = []
+    if texts is None or cfg.risk_matrix is None:
+        return issues
+    paper_bands = {case["id"]: case.get("band") for case in base_raw.get("risk_matrix", {}).get("cases", [])}
+    for case in cfg.risk_matrix.cases:
+        own = f"web.szenarien.{scenario_id}.faelle.{case.id}"
+        if web.has(f"web.faelle.{case.id}"):
+            found = dict(web.subtree(f"web.faelle.{case.id}"))
+        elif texts.has(f"sheets.cheatsheet.cases.{case.id}"):
+            found = dict(texts.subtree(f"sheets.cheatsheet.cases.{case.id}"))
+        else:
+            found = {}
+        if web.has(own):
+            found.update(web.subtree(own))
+        for key in ("case", "answer"):
+            if not str(found.get(key, "")).strip():
+                issues.append(Issue("error", "scenario.case_text", f"web.faelle.{case.id}.{key}", "Text des Falls fehlt"))
+        if case.id in paper_bands and paper_bands[case.id] != case.band and not web.has(f"{own}.answer"):
+            issues.append(Issue("error", "scenario.case_text", f"{own}.answer", "Anderes Band als vor Ort: eigene Antwort nötig"))
     return issues
 
 
