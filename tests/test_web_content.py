@@ -233,10 +233,12 @@ def test_scene_quotes_point_at_story_strings(cfg, content, web):
     so a pinned note is the same string as in the printed documents and clues.toml stays the only clue list."""
     from planspiel.web_content import scene_quotes
 
+    from planspiel.web_content import quote_strings
+
     quotes = scene_quotes(web)
     assert quotes, "the server room scene has quotes"
     for path, source, index in quotes:
-        node = content.texts.get(source)
+        node = quote_strings(content.texts, web, source)
         assert isinstance(node, list) and 0 <= index < len(node), path
 
 
@@ -250,7 +252,7 @@ def test_server_room_reaches_clues_of_every_attack(cfg, content, web):
     from planspiel.web_content import scene_quotes
 
     clues = load_clues(REPO_ROOT / "content" / "clues.toml")
-    reachable = {content.texts.get(source)[index] for _, source, index in scene_quotes(web)}
+    reachable = {content.texts.get(source)[index] for _, source, index in scene_quotes(web) if source.startswith("story.")}
     attacks = {clue.attack for clue in clues if any(clue.quote in text for text in reachable)}
     assert attacks == set(cfg.attacks)
 
@@ -298,7 +300,7 @@ def test_every_scene_reaches_clues_of_every_attack(cfg, content, web, scene_id):
     ]
     assert len(quotes) >= 8
     clues = load_clues(REPO_ROOT / "content" / "clues.toml")
-    reachable = {content.texts.get(source)[index] for source, index in quotes}
+    reachable = {content.texts.get(source)[index] for source, index in quotes if source.startswith("story.")}
     assert {clue.attack for clue in clues if any(clue.quote in text for text in reachable)} == set(cfg.attacks)
 
 
@@ -353,6 +355,9 @@ def test_chat_persons_have_persona_and_private_facts(cfg, content, web):
 
 def test_chat_knowledge_is_server_only_and_resolves(cfg, content, export):
     """What a person knows goes only to the server: the story sentences of their dialogue and scene."""
+    from planspiel.web_content import quote_strings
+
+    web = load_web_texts(REPO_ROOT / "content" / "web.toml")
     always = export["content.json"]["always"]
     server = export["content.json"]["server"]
     assert "chat" not in always["web"]
@@ -361,12 +366,11 @@ def test_chat_knowledge_is_server_only_and_resolves(cfg, content, export):
     for figure, entry in chat.items():
         assert entry["persona"] and entry["stil"] and entry["name"]
         for fact in entry["facts"]:
-            node = content.texts.get(fact["source"])
+            node = quote_strings(content.texts, web, fact["source"])
             assert isinstance(node, list) and 0 <= fact["index"] < len(node), figure
         assert len(entry["facts"]) >= 6, figure
         assert all("text" in p and "id" in p for p in entry["private"])
     # the IT lead knows every sentence his dialogue quotes
-    web = load_web_texts(REPO_ROOT / "content" / "web.toml")
     quoted = {(q["quelle"], q["index"]) for q in web.subtree("web.dialoge.it")["fragen"] if "quelle" in q}
     assert quoted <= {(f["source"], f["index"]) for f in chat["it"]["facts"]}
 
@@ -383,3 +387,99 @@ def test_chat_filter_matches_the_story_giveaway_check(cfg, content, export):
         assert filter_hits(spec, f"Das klingt nach {name}."), name
     for path, text in _strings(export["content.json"]["always"]["story"]):
         assert filter_hits(spec, text) == giveaway_hits(text, content.terms, tuple(cfg.attacks), profile="story"), path
+
+
+# --- finds on site (web app only): more veiled clues per attack without touching the printed documents ---
+WEB_CLUES_PATH = REPO_ROOT / "content" / "web_clues.toml"
+
+
+@pytest.fixture(scope="module")
+def web_clues():
+    from planspiel.web_content import load_web_clues
+
+    return load_web_clues(WEB_CLUES_PATH)
+
+
+def test_finds_have_a_heading_and_unique_lines(cfg, content, web):
+    finds = web.subtree("web.funde")
+    assert len(finds) >= 4
+    for find_id, entry in finds.items():
+        assert entry["heading"] and entry["ort"], find_id
+        assert len(entry["zeilen"]) >= 5 and len(set(entry["zeilen"])) == len(entry["zeilen"]), find_id
+    broken = _with(web, "web.funde.aushang.zeilen", [])
+    assert "web.find" in _codes(check_web_texts(cfg, broken, content.terms, content.texts))
+
+
+def test_web_clues_pass_and_quote_the_finds(cfg, content, web, web_clues):
+    import dataclasses
+
+    from planspiel.texts import load_clues
+    from planspiel.web_content import check_web_clues
+
+    printed = load_clues(REPO_ROOT / "content" / "clues.toml")
+    assert check_web_clues(cfg, web, web_clues, printed) == []
+    first = web_clues[0]
+    for change, code in (
+        ({"quote": "Dieser Satz steht in keinem Fundstück"}, "web_clues.quote_not_found"),
+        ({"source": "story.steckbrief.betrieb_service.bullets"}, "web_clues.unknown_source"),
+        ({"why": " "}, "web_clues.empty_why"),
+        ({"measures": ("M9",)}, "web_clues.no_bonus_measure"),
+        ({"attack": "gibt_es_nicht"}, "web_clues.unknown_attack"),
+        ({"weight": 3}, "web_clues.weight_above_print"),
+    ):
+        broken = (dataclasses.replace(first, **change),)
+        assert code in _codes(check_web_clues(cfg, web, broken, printed)), code
+
+
+def test_every_attack_has_several_find_clues_from_two_finds(cfg, web_clues):
+    """Several additional clues per attack, spread over at least two finds, so no single find gives an attack away."""
+    for attack_id in cfg.attacks:
+        own = [clue for clue in web_clues if clue.attack == attack_id]
+        assert len(own) >= 3, attack_id
+        assert len({clue.source for clue in own}) >= 2, attack_id
+
+
+def test_find_clues_cover_every_bonus_measure(cfg, web_clues):
+    """Each measure that counts as a bonus against an attack is hinted at by a find, so the chain from a find to a
+    measure that mitigates the attack exists for every bonus measure."""
+    for wave in cfg.waves:
+        hinted = {m for clue in web_clues if clue.attack == wave.attack_id for m in clue.measures}
+        assert {entry.measure for entry in wave.bonus_measures} <= hinted, wave.attack_id
+
+
+def test_every_find_mixes_clues_and_everyday_lines(web, web_clues):
+    """A find is not a list of gaps: each has lines that are no clue (decoys), and each carries at least one clue."""
+    for find_id, entry in web.subtree("web.funde").items():
+        source = f"web.funde.{find_id}.zeilen"
+        hits = [line for line in entry["zeilen"] if any(c.source == source and c.quote in line for c in web_clues)]
+        assert 1 <= len(hits) <= len(entry["zeilen"]) - 2, find_id
+
+
+def test_find_clues_reach_only_the_server(export, web_clues):
+    content_json = export["content.json"]
+    exported = {(clue["source"], clue["quote"]) for clue in content_json["server"]["clues"]}
+    assert {(clue.source, clue.quote) for clue in web_clues} <= exported
+    assert "funde" in content_json["always"]["web"]
+    import json
+
+    public = json.dumps(content_json["always"], ensure_ascii=False)
+    for clue in web_clues:
+        assert clue.why not in public
+
+
+def test_printed_clues_stay_untouched(web_clues):
+    """The finds add clues for the web app; clues.toml (print, BAL-07) keeps only story and measure sources."""
+    from planspiel.texts import load_clues
+
+    assert all(not clue.source.startswith("web.") for clue in load_clues(REPO_ROOT / "content" / "clues.toml"))
+    assert all(clue.source.startswith("web.funde.") for clue in web_clues)
+
+
+def test_chat_persons_know_their_finds(export, web):
+    chat = export["content.json"]["server"]["chat"]
+    for figure, entry in web.subtree("web.chat").items():
+        known = {(fact["source"], fact["index"]) for fact in chat[figure]["facts"]}
+        for find_id in entry.get("funde", []):
+            lines = web.subtree("web.funde")[find_id]["zeilen"]
+            assert {(f"web.funde.{find_id}.zeilen", index) for index in range(len(lines))} <= known, figure
+    assert all(entry.get("funde") for entry in web.subtree("web.chat").values())

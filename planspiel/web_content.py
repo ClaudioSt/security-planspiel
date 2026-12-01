@@ -19,10 +19,13 @@ from pathlib import Path
 from typing import Dict, List
 
 from planspiel.config import Config
-from planspiel.texts import GiveawayTerms, Texts, giveaway_hits, load_clues, load_texts
+from planspiel.texts import CLUE_WEIGHTS, MIN_QUOTE_LENGTH, Clue, GiveawayTerms, Texts, giveaway_hits, load_clues, load_texts
 from planspiel.validate import Issue
 
 WEB_FILE = "web.toml"
+WEB_CLUES_FILE = "web_clues.toml"
+# Finds on site (web app only): pinnable lines next to the story documents, addressed as web.funde.<id>.zeilen.
+FIND_PREFIX = "web.funde."
 PLACEHOLDERS = {"beratung"}
 GOALS = ("c", "i", "a")
 EXPRESSIONS = ("neutral", "erfreut", "besorgt")
@@ -60,6 +63,71 @@ def load_web_texts(path: Path) -> Texts:
     return load_texts(path)
 
 
+def quote_strings(texts: Texts | None, web: Texts, source) -> List[str] | None:
+    """The pinnable strings a quote source points at: a story list of texte.toml or the lines of a find in web.toml."""
+    if not isinstance(source, str):
+        return None
+    if source.startswith("story."):
+        holder = texts
+    elif source.startswith(FIND_PREFIX) and source.endswith(".zeilen"):
+        holder = web
+    else:
+        return None
+    if holder is None or not holder.has(source):
+        return None
+    node = holder.get(source)
+    return list(node) if isinstance(node, list) and all(isinstance(item, str) for item in node) else None
+
+
+def find_lines(web: Texts) -> Dict[str, List[str]]:
+    """Find id to its lines."""
+    finds = web.subtree("web.funde") if web.has("web.funde") else {}
+    return {find_id: list(entry.get("zeilen", [])) for find_id, entry in finds.items()}
+
+
+def load_web_clues(path: Path) -> tuple[Clue, ...]:
+    return load_clues(path) if path.exists() else ()
+
+
+def check_web_clues(cfg: Config, web: Texts, clues: tuple[Clue, ...], print_clues: tuple[Clue, ...] = ()) -> List[Issue]:
+    """Clues of the finds: verbatim quote of a find line, a reason, bonus measures of the attack, weights as in clues.toml."""
+    issues: List[Issue] = []
+    bonus = {wave.attack_id: {entry.measure for entry in wave.bonus_measures} for wave in cfg.waves}
+    ceiling: Dict[str, int] = {}
+    for clue in print_clues:
+        for measure_id in clue.measures:
+            ceiling[measure_id] = max(ceiling.get(measure_id, 0), clue.weight)
+    seen = set()
+    for number, clue in enumerate(clues, start=1):
+        path = f"web_clues[{number}]"
+        if clue.attack not in bonus:
+            issues.append(Issue("error", "web_clues.unknown_attack", path, f"Angriff '{clue.attack}' kommt in den Wellen nicht vor"))
+            continue
+        strings = quote_strings(None, web, clue.source) if clue.source.startswith(FIND_PREFIX) else None
+        if strings is None:
+            issues.append(Issue("error", "web_clues.unknown_source", path, f"Quelle '{clue.source}' ist kein Fundstück in web.toml"))
+        elif len(clue.quote) < MIN_QUOTE_LENGTH:
+            issues.append(Issue("error", "web_clues.quote_too_short", path, f"Das Zitat braucht mindestens {MIN_QUOTE_LENGTH} Zeichen"))
+        elif sum(clue.quote in text for text in strings) != 1:
+            issues.append(Issue("error", "web_clues.quote_not_found", path, f"Das Zitat steht nicht genau einmal wörtlich in '{clue.source}'"))
+        if not clue.why.strip():
+            issues.append(Issue("error", "web_clues.empty_why", path, "Die Begründung darf nicht leer sein"))
+        if not clue.measures or clue.weight not in CLUE_WEIGHTS:
+            issues.append(Issue("error", "web_clues.bad_weight", path, "Ein Hinweis der Fundstücke braucht eine Maßnahme und ein gültiges Gewicht"))
+        if not any(measure_id in bonus[clue.attack] for measure_id in clue.measures):
+            issues.append(Issue("error", "web_clues.no_bonus_measure", path, "Keine der Maßnahmen wirkt als Bonus gegen diesen Angriff"))
+        for measure_id in clue.measures:
+            if measure_id not in cfg.measures:
+                issues.append(Issue("error", "web_clues.unknown_measure", path, f"Maßnahme '{measure_id}' kommt in der Config nicht vor"))
+        limits = [ceiling[m] for m in clue.measures if m in bonus[clue.attack] and m in ceiling]
+        if limits and clue.weight > max(limits):
+            issues.append(Issue("error", "web_clues.weight_above_print", path, "Gewicht höher als in clues.toml für diese Maßnahme"))
+        if (clue.source, clue.quote) in seen:
+            issues.append(Issue("error", "web_clues.duplicate", path, "Doppelter Hinweis"))
+        seen.add((clue.source, clue.quote))
+    return issues
+
+
 def scene_quotes(web: Texts) -> List[tuple]:
     """(path, story source, index) of every scene object and dialogue answer that points at a story string."""
     found = []
@@ -80,9 +148,14 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
     issues: List[Issue] = []
     if texts is not None:
         for path, source, index in scene_quotes(web):
-            node = texts.get(source) if isinstance(source, str) and source.startswith("story.") and texts.has(source) else None
-            if not isinstance(node, list) or not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(node):
-                issues.append(Issue("error", "web.scene_quote", path, f"Kein Story-Satz unter {source} [{index}]"))
+            node = quote_strings(texts, web, source)
+            if node is None or not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(node):
+                issues.append(Issue("error", "web.scene_quote", path, f"Kein Story-Satz und kein Fundstück unter {source} [{index}]"))
+    finds = web.subtree("web.funde") if web.has("web.funde") else {}
+    for find_id, entry in finds.items():
+        lines = entry.get("zeilen") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict) or not entry.get("heading") or not isinstance(lines, list) or not lines or len(set(lines)) != len(lines):
+            issues.append(Issue("error", "web.find", f"web.funde.{find_id}", "Fundstück braucht heading und eindeutige zeilen"))
     attack_ids = tuple(cfg.attacks)
     for chapter in REQUIRED_MENTOR:
         if not web.has(f"web.mentor.{chapter}.title"):
@@ -144,6 +217,9 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
     for figure, entry in chat.items():
         if figure not in cast:
             issues.append(Issue("error", "web.chat_figure", f"web.chat.{figure}", "Figur fehlt in web.cast"))
+        for find_id in entry.get("funde", []):
+            if find_id not in finds:
+                issues.append(Issue("error", "web.chat_find", f"web.chat.{figure}.funde", f"Unbekanntes Fundstück '{find_id}'"))
         ids = [fact.get("id") for fact in entry.get("privat", [])]
         if len(set(ids)) != len(ids) or not all(ids):
             issues.append(Issue("error", "web.chat_private", f"web.chat.{figure}.privat", "Private Fakten brauchen eindeutige ids"))
@@ -211,7 +287,7 @@ def filter_hits(spec: Dict, text: str) -> List[str]:
 
 
 def chat_knowledge(web: Texts) -> Dict:
-    """Per chat figure: persona, style, the story sentences of their dialogue and scene, private facts."""
+    """Per chat figure: persona, style, the story sentences of their dialogue and scene, their finds, private facts."""
     chat = web.subtree("web.chat") if web.has("web.chat") else {}
     scenes = web.subtree("web.szenen") if web.has("web.szenen") else {}
     dialogues = web.subtree("web.dialoge") if web.has("web.dialoge") else {}
@@ -229,6 +305,9 @@ def chat_knowledge(web: Texts) -> Dict:
                         refs.append((obj["quelle"], obj["index"]))
         for extra in entry.get("quellen", []):
             refs.append((extra["quelle"], extra["index"]))
+        lines = find_lines(web)
+        for find_id in entry.get("funde", []):
+            refs += [(f"{FIND_PREFIX}{find_id}.zeilen", index) for index in range(len(lines.get(find_id, [])))]
         facts = [{"source": source, "index": index} for source, index in dict.fromkeys(refs)]
         out[figure] = {
             "name": cast.get(figure, {}).get("name", figure),
@@ -244,7 +323,7 @@ def chat_knowledge(web: Texts) -> Dict:
 def build_content(cfg: Config, content_dir: Path) -> Dict:
     texts = load_texts(content_dir / "texte.toml")
     web = load_web_texts(content_dir / WEB_FILE)
-    clues = load_clues(content_dir / "clues.toml")
+    clues = load_clues(content_dir / "clues.toml") + load_web_clues(content_dir / WEB_CLUES_FILE)
 
     web_public = _without(web.subtree("web"), "reveal", "chat")
     werte = web_public.get("werte", {})

@@ -540,6 +540,21 @@ antwort = "Im Büro regelmäßig. In der Produktion ist das schwieriger."
 quelle = "story.steckbrief.betrieb_service.bullets"
 index = 6
 
+[[web.dialoge.it.fragen]]
+id = "offene_punkte"
+ausdruck = "besorgt"
+frage = "Was liegt bei Ihnen schon lange unerledigt?"
+antwort = "Die Liste hängt gleich hier. Ein Punkt macht mir am meisten Bauchweh."
+quelle = "web.funde.tickets.zeilen"
+index = 2
+
+[[web.dialoge.it.fragen]]
+id = "dienstleister"
+frage = "Wie melden sich die Dienstleister bei Ihnen an?"
+antwort = "Einfach gehalten. Vielleicht zu einfach."
+quelle = "web.funde.zugangsliste.zeilen"
+index = 1
+
 # Zweite Szene: das Büro der Geschäftsführung. Hier liegt die Sicht des Geschäfts; Zitate wie im Serverraum nur aus der Story.
 [web.szenen.buero_weber]
 name = "Büro der Geschäftsführung"
@@ -659,6 +674,13 @@ antwort = "Mehr Firmen, als mir lieb ist. Herr Reiter weiß das genauer."
 quelle = "story.steckbrief.abhaengigkeiten.bullets"
 index = 2
 
+[[web.dialoge.weber.fragen]]
+id = "belegschaft"
+frage = "Wie geht die Belegschaft mit verdächtigen Nachrichten um?"
+antwort = "Wir haben einen Aushang gemacht. Ob den jemand liest, weiß ich nicht."
+quelle = "web.funde.aushang.zeilen"
+index = 3
+
 # Dritte Szene: die Werkshalle. Hier liegt die Sicht der Produktion.
 [web.szenen.werkshalle]
 name = "Werkshalle"
@@ -758,6 +780,14 @@ antwort = "Ja, das hängt bei uns in der Kantine. Seitdem schaue ich zweimal hin
 quelle = "story.zeitungsartikel.bericht_vorfall.ablauf.paragraphs"
 index = 0
 
+[[web.dialoge.produktion.fragen]]
+id = "auffaellig"
+ausdruck = "besorgt"
+frage = "Ist Ihnen an den Maschinen zuletzt etwas aufgefallen?"
+antwort = "Steht alles im Schichtbuch. Das hier hat mich stutzig gemacht."
+quelle = "web.funde.schichtbuch.zeilen"
+index = 1
+
 # Vierte Szene: die Konstruktion. Hier liegen die wertvollsten Daten der Firma.
 [web.szenen.konstruktion]
 name = "Konstruktion"
@@ -853,12 +883,77 @@ antwort = "Ich? Nein. Ob die IT das sieht, weiß ich nicht."
 quelle = "story.steckbrief.betrieb_service.bullets"
 index = 5
 
+[[web.dialoge.konstruktion.fragen]]
+id = "nachts"
+frage = "Ist Ihnen am File-Server etwas aufgefallen?"
+antwort = "Morgens ist er manchmal träge. Die IT hat dazu etwas notiert."
+quelle = "web.funde.tickets.zeilen"
+index = 6
+
+# Fundstücke vor Ort (nur Web-App): Aushänge, Listen und Bücher, die es in den gedruckten Unterlagen nicht gibt.
+# Jede Zeile lässt sich wie ein Story-Satz anheften (Quelle web.funde.<id>.zeilen). Welche Zeilen Hinweise sind,
+# steht nur in content/web_clues.toml (Server); die übrigen Zeilen sind Alltag und damit Köder.
+# Die Zeilen nennen Zustände bei MechTech, nie einen Angriff, eine Maßnahme oder eine Bewertung.
+[web.funde.aushang]
+heading = "Schwarzes Brett in der Kantine"
+ort = "Hängt neben der Essensausgabe. Jede und jeder kommt täglich daran vorbei."
+zeilen = [
+    "Speiseplan: Freitags Maultaschen, solange der Vorrat reicht.",
+    "Erinnerung der IT: Bitte keine Anhänge von unbekannten Absendern öffnen. Eine Schulung dazu gab es zuletzt bei der Einführung des E-Mail-Programms vor einigen Jahren.",
+    "Betriebssport: Die Laufgruppe trifft sich dienstags nach der Frühschicht.",
+    "Letzte Woche haben mehrere Kolleginnen und Kollegen auf den Link in einer angeblichen Paketbenachrichtigung geklickt. Passiert ist zum Glück nichts.",
+    "Fundsache: Ein Regenschirm wartet am Empfang auf seine Besitzerin oder seinen Besitzer.",
+    "Das Passwort für das Gäste-WLAN hängt am Empfang aus.",
+]
+
+[web.funde.tickets]
+heading = "Offene Punkte der IT"
+ort = "Eine ausgedruckte Liste am Admin-Arbeitsplatz, mit Kaffeerand."
+zeilen = [
+    "Drucker im ersten Stock: Papierstau, Ersatzteil ist bestellt.",
+    "Der Virenschutz auf den Büro-PCs erkennt nur Schadprogramme, die er bereits aus seiner Liste kennt. Auffälliges Verhalten eines Programms meldet er nicht.",
+    "Wiederherstellung aus der Datensicherung: noch nie vollständig geprobt, Dauer unbekannt.",
+    "Konstruktionsdaten und Produktionssteuerung sind in der Datensicherung nicht enthalten.",
+    "Neue Bildschirme für die Buchhaltung: Lieferung verzögert sich.",
+    "Protokolle von Servern und Firewall werden nach wenigen Tagen überschrieben und von niemandem ausgewertet.",
+    "Der File-Server zeigt nachts gelegentlich hohe Auslastung. Ursache nicht untersucht.",
+    "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv, darunter eines mit Administratorrechten.",
+    "Steuerungsrechner an Linie zwei: Der Hersteller liefert für das Betriebssystem keine Updates mehr.",
+]
+
+[web.funde.schichtbuch]
+heading = "Schichtbuch der Werkshalle"
+ort = "Ein abgegriffenes Buch am Leitstand. Jede Schicht trägt ein, was auffiel."
+zeilen = [
+    "Frühschicht: Linie eins läuft, Stückzahl im Plan.",
+    "Spätschicht: Bedienpanel an der Fräse kurz eingefroren, als im Büro eine große Datei kopiert wurde. Nach Neustart in Ordnung.",
+    "Kühlschmierstoff an Linie drei nachgefüllt.",
+    "Vom Büro-PC des Meisters lässt sich jede Maschinensteuerung direkt aufrufen. Praktisch für die Schichtübergabe.",
+    "Update der Maschinensteuerung erneut verschoben: kein Stillstand eingeplant. Offen seit dem Frühjahr.",
+    "Nachtschicht: Ein Techniker des Maschinenherstellers hat sich aus der Ferne aufgeschaltet. Angemeldet war das nicht.",
+    "Neuer Auszubildender eingewiesen, Sicherheitsschuhe ausgegeben.",
+]
+
+[web.funde.zugangsliste]
+heading = "Liste der Fernzugänge"
+ort = "Ein Zettel im Deckel des Fernwartungs-Laptops."
+zeilen = [
+    "Der Laptop gehört der IT und wird abends in den Schrank geschlossen.",
+    "Alle Dienstleister nutzen denselben Zugang mit demselben Passwort. So muss niemand lange suchen.",
+    "Die Zugänge sind rund um die Uhr offen, auch wenn gerade niemand etwas wartet.",
+    "Der frühere Lieferant der Messtechnik steht noch auf der Liste. Der Vertrag ist ausgelaufen.",
+    "Wer sich wann angemeldet hat, wird nirgends festgehalten.",
+    "Bei Störungen zuerst den Maschinenhersteller anrufen, die Nummer klebt am Bedienpanel.",
+    "Das Ladekabel bitte im Koffer lassen.",
+]
+
 # Freie Gespräche mit den Figuren (Chat, Web-App). Die Figur kennt nur die Story-Sätze ihres Gesprächs und ihrer Szene
-# (plus optionale quellen) und ihre privaten Fakten. Kein Angriff, keine Lösung, keine Bewertung steht hier.
+# (plus optionale quellen und ganze Fundstücke über funde) und ihre privaten Fakten. Kein Angriff, keine Lösung, keine Bewertung steht hier.
 # egg = true: persönliche Geschichte, die zum verdeckten Abzeichen „Menschenkenner“ zählt.
 [web.chat.it]
 persona = "Jonas Reiter, IT-Leiter bei MechTech. Zusammen mit einer Teilzeitkraft betreut er die gesamte IT. Er ist hilfsbereit, aber gestresst, und findet, dass vieles läuft, weil es schon immer so lief."
 stil = "Locker, direkt, kurze Sätze, gelegentlich ein Seufzer. Siezt die Beratung. Technische Begriffe erklärt er knapp."
+funde = ["tickets", "zugangsliste"]
 
 [[web.chat.it.privat]]
 id = "kaffee"
@@ -877,6 +972,7 @@ text = "Seinen letzten Urlaub hat er abgebrochen, weil ein Drucker nicht mehr gi
 [web.chat.weber]
 persona = "Dr. Thomas Weber, Geschäftsführer von MechTech, einem Familienunternehmen in zweiter Generation. Er ist stolz auf die Firma, höflich, etwas skeptisch gegenüber Beratern und denkt in Aufträgen, Kunden und Lieferterminen."
 stil = "Höflich, bestimmt, eher förmlich. Spricht über das Geschäft, nicht über Technik. Siezt die Beratung."
+funde = ["aushang"]
 
 [[web.chat.weber.privat]]
 id = "foto"
@@ -895,6 +991,7 @@ text = "Mit dem Einkaufsleiter des Hauptkunden spielt er gelegentlich Golf. Gewo
 [web.chat.produktion]
 persona = "Petra Albrecht, Produktionsleiterin bei MechTech. Sie hat hier als Auszubildende angefangen und kennt jede Maschine. Sie ist pragmatisch, direkt und hat wenig Geduld für Theorie."
 stil = "Kurz angebunden, praktisch, manchmal trocken humorvoll. Denkt in Schichten, Stückzahlen und Stillstand. Siezt die Beratung."
+funde = ["schichtbuch", "aushang"]
 
 [[web.chat.produktion.privat]]
 id = "klang"
@@ -913,6 +1010,7 @@ text = "Die Schutzbrille trägt sie aus Gewohnheit sogar in Besprechungen auf de
 [web.chat.konstruktion]
 persona = "Mehmet Aydın, Konstruktionsleiter bei MechTech. Er entwirft die Präzisionsteile und ist stolz auf die Qualität seiner Zeichnungen. Er ist ruhig, genau und etwas zurückhaltend."
 stil = "Ruhig, präzise, freundlich. Erklärt gern, wie Entwürfe entstehen. Siezt die Beratung."
+funde = ["aushang"]
 
 [[web.chat.konstruktion.privat]]
 id = "modell"

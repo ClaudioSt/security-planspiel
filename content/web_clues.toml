@@ -1,0 +1,142 @@
+# Hinweis-Matrix der Fundstücke vor Ort (nur Web-App). Ergänzt clues.toml, ohne sie zu ändern: Druck, Stempel und
+# die Balance-Prüfung der gedruckten Hinweise (BAL-07) bleiben unberührt. Der Export hängt diese Einträge an
+# server.clues an; die Datei nennt die Angriffe und erreicht die Spielenden nie.
+# Prüfung (planspiel.web_content.check_web_clues): source ist web.funde.<id>.zeilen in web.toml, quote steht dort
+# wörtlich (mindestens 15 Zeichen), why ist nicht leer, measures sind Bonus-Maßnahmen des Angriffs. Das Gewicht
+# folgt clues.toml: Je Maßnahme höchstens das dort vergebene Höchstgewicht.
+
+[[clue]]
+attack = "ransomware"
+source = "web.funde.aushang.zeilen"
+quote = "Eine Schulung dazu gab es zuletzt bei der Einführung des E-Mail-Programms vor einigen Jahren"
+why = "Die Belegschaft wurde seit Jahren nicht mehr darin geschult, gefährliche Nachrichten zu erkennen."
+measures = ["M6"]
+weight = 2
+
+[[clue]]
+attack = "ransomware"
+source = "web.funde.aushang.zeilen"
+quote = "auf den Link in einer angeblichen Paketbenachrichtigung geklickt"
+why = "Mehrere Personen sind auf eine gefälschte Nachricht hereingefallen: Der Weg über den Menschen steht offen."
+measures = ["M6"]
+weight = 2
+
+[[clue]]
+attack = "ransomware"
+source = "web.funde.tickets.zeilen"
+quote = "Auffälliges Verhalten eines Programms meldet er nicht"
+why = "Der Virenschutz kennt nur Bekanntes: Neue Schadprogramme erkennt erst eine Lösung, die das Verhalten auf den Endgeräten beobachtet."
+measures = ["M3"]
+weight = 3
+
+[[clue]]
+attack = "ransomware"
+source = "web.funde.tickets.zeilen"
+quote = "noch nie vollständig geprobt, Dauer unbekannt"
+why = "Eine Sicherung, deren Wiederherstellung nie geübt wurde, hilft im Ernstfall kaum: Niemand weiß, wie lange der Wiederanlauf dauert."
+measures = ["M4"]
+weight = 2
+
+[[clue]]
+attack = "ransomware"
+source = "web.funde.tickets.zeilen"
+quote = "Konstruktionsdaten und Produktionssteuerung sind in der Datensicherung nicht enthalten"
+why = "Die wichtigsten Daten und Systeme wären nach einem Verlust nicht wiederherstellbar."
+measures = ["M4"]
+weight = 2
+
+[[clue]]
+attack = "ot"
+source = "web.funde.schichtbuch.zeilen"
+quote = "kurz eingefroren, als im Büro eine große Datei kopiert wurde"
+why = "Was im Büronetz passiert, wirkt bis an die Maschine: Büro und Fertigung hängen ungetrennt zusammen."
+measures = ["M5"]
+weight = 2
+
+[[clue]]
+attack = "ot"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Vom Büro-PC des Meisters lässt sich jede Maschinensteuerung direkt aufrufen"
+why = "Von jedem Büro-PC führt ein direkter Weg zu den Steuerungen: Ein Vorfall im Büro erreicht die Fertigung."
+measures = ["M5"]
+weight = 3
+
+[[clue]]
+attack = "ot"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Update der Maschinensteuerung erneut verschoben"
+why = "Updates der Steuerungen werden immer wieder verschoben: Bekannte Schwachstellen bleiben offen."
+measures = ["M7"]
+weight = 2
+
+[[clue]]
+attack = "ot"
+source = "web.funde.tickets.zeilen"
+quote = "Der Hersteller liefert für das Betriebssystem keine Updates mehr"
+why = "Ein System ohne Updates des Herstellers behält seine Schwachstellen und braucht einen geregelten Umgang damit."
+measures = ["M7"]
+weight = 2
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.tickets.zeilen"
+quote = "nach wenigen Tagen überschrieben und von niemandem ausgewertet"
+why = "Ohne aufbewahrte und ausgewertete Protokolle fällt ein Abfluss von Daten nicht auf und lässt sich nicht nachvollziehen."
+measures = ["M2"]
+weight = 3
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.tickets.zeilen"
+quote = "Der File-Server zeigt nachts gelegentlich hohe Auslastung"
+why = "Ungeklärte nächtliche Aktivität auf dem Server mit den Konstruktionsdaten: Niemand überwacht, was dort geschieht."
+measures = ["M2"]
+weight = 2
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.tickets.zeilen"
+quote = "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv"
+why = "Vergessene Konten mit weitreichenden Rechten sind ein unbemerkter Zugang zu den Daten."
+measures = ["M1"]
+weight = 2
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.zugangsliste.zeilen"
+quote = "Wer sich wann angemeldet hat, wird nirgends festgehalten"
+why = "Anmeldungen von außen werden nicht protokolliert: Ein Missbrauch bliebe unsichtbar."
+measures = ["M2"]
+weight = 2
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.zugangsliste.zeilen"
+quote = "Alle Dienstleister nutzen denselben Zugang mit demselben Passwort"
+why = "Ein gemeinsamer Zugang für alle Dienstleister lässt sich niemandem zuordnen und nicht einzeln sperren."
+measures = ["M8", "M1"]
+weight = 1
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.zugangsliste.zeilen"
+quote = "Die Zugänge sind rund um die Uhr offen"
+why = "Dauerhaft offene Zugänge für Dritte sind ein ständiger Weg nach innen."
+measures = ["M8"]
+weight = 1
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.zugangsliste.zeilen"
+quote = "Der Vertrag ist ausgelaufen"
+why = "Ein ehemaliger Lieferant hat weiterhin Zugang: Die Zugänge Dritter werden nicht gepflegt."
+measures = ["M8"]
+weight = 1
+
+[[clue]]
+attack = "exfil"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Angemeldet war das nicht"
+why = "Ein Dritter schaltet sich unangekündigt auf: Die Zugriffe der Lieferanten sind nicht geregelt."
+measures = ["M8"]
+weight = 1

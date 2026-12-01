@@ -277,13 +277,18 @@ class WebContentError(ValueError):
 
 def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> Dict[str, Dict]:
     from planspiel.texts import load_content
-    from planspiel.web_content import WEB_FILE, build_content, check_web_texts, load_web_texts
+    from planspiel.texts import load_clues
+    from planspiel.web_content import (
+        WEB_CLUES_FILE, WEB_FILE, build_content, check_web_clues, check_web_texts, load_web_clues, load_web_texts,
+    )
 
     config_path = FsPath(config_path)
     content_dir = FsPath(content_dir) if content_dir else config_path.parent / "content"
     cfg = load_config(config_path)
     content_files = load_content(content_dir)
-    issues = check_web_texts(cfg, load_web_texts(content_dir / WEB_FILE), content_files.terms, content_files.texts)
+    web = load_web_texts(content_dir / WEB_FILE)
+    issues = check_web_texts(cfg, web, content_files.terms, content_files.texts)
+    issues += check_web_clues(cfg, web, load_web_clues(content_dir / WEB_CLUES_FILE), load_clues(content_dir / "clues.toml"))
     if issues:
         raise WebContentError(issues)
     content = build_content(cfg, content_dir)
