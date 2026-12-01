@@ -1,5 +1,5 @@
 {
-  "_comment": "Szenarien der Web-App (WEB-03). Das Spiel vor Ort kennt nur simulation_config.json; diese Datei ist kein Druck-Input. Je Sitzung zieht die Web-App ein Szenario nach weight. overrides: Teilbaum, der über simulation_config.json gelegt wird (Listen ersetzen ganz). value_cases: abweichende Fälle der Geschäftsführung je Wert und Schutzziel. chains: je Angriff des Szenarios der Unternehmenswert und das Schutzziel, die ihn für Angreifer lohnend machen. paper: identisch mit dem Spiel vor Ort, ohne overrides.",
+  "_comment": "Szenarien der Web-App (WEB-03). Das Spiel vor Ort kennt nur simulation_config.json; diese Datei ist kein Druck-Input. Je Sitzung zieht die Web-App ein Szenario nach weight. overrides: Teilbaum, der über simulation_config.json gelegt wird (Listen ersetzen ganz). value_cases: abweichende Fälle der Geschäftsführung je Wert und Schutzziel. chains: je Angriff des Szenarios der Unternehmenswert und das Schutzziel, die ihn für Angreifer lohnend machen. paper: identisch mit dem Spiel vor Ort, ohne overrides. Ein Wert null in overrides entfernt den Schlüssel. giveaway: zusätzliche verbotene Wortstämme je Web-Angriff (Lint der Web-Texte und Antwortfilter des Chats), über alle Szenarien hinweg.",
   "default": "standard",
   "scenarios": {
     "standard": {
@@ -8,10 +8,204 @@
       "overrides": {},
       "value_cases": {},
       "chains": [
-        { "attack": "ransomware", "value": "auftragsdaten", "goal": "i" },
-        { "attack": "ot", "value": "fertigung", "goal": "a" },
-        { "attack": "exfil", "value": "konstruktionsdaten", "goal": "c" }
+        {
+          "attack": "ransomware",
+          "value": "auftragsdaten",
+          "goal": "i"
+        },
+        {
+          "attack": "ot",
+          "value": "fertigung",
+          "goal": "a"
+        },
+        {
+          "attack": "exfil",
+          "value": "konstruktionsdaten",
+          "goal": "c"
+        }
+      ]
+    },
+    "praezision": {
+      "weight": 1,
+      "overrides": {
+        "attacks": {
+          "ot": null,
+          "ransomware": {
+            "cia_impact": {
+              "c": -2,
+              "i": -1,
+              "a": -3
+            }
+          },
+          "manipulation": {
+            "base_severity": 10,
+            "s_unit": 32,
+            "kz_at_full_damage": -6,
+            "kz_at_full_mitigation": 8,
+            "cia_impact": {
+              "c": -1,
+              "i": -3,
+              "a": -2
+            },
+            "mitigation_cap": 10,
+            "allow_recovery": true
+          }
+        },
+        "waves": [
+          {
+            "id": 1,
+            "attack_id": "ransomware",
+            "weights": {
+              "c": 0.3,
+              "i": 0.1,
+              "a": 0.6
+            },
+            "e_threshold": 21,
+            "bonus_measures": [
+              {
+                "measure": "M3",
+                "min_level": 2,
+                "bonus": 6
+              },
+              {
+                "measure": "M4",
+                "min_level": 2,
+                "bonus": 5
+              },
+              {
+                "measure": "M6",
+                "min_level": 2,
+                "bonus": 4
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "attack_id": "manipulation",
+            "weights": {
+              "c": 0.2,
+              "i": 0.6,
+              "a": 0.2
+            },
+            "e_threshold": 22,
+            "bonus_measures": [
+              {
+                "measure": "M5",
+                "min_level": 2,
+                "bonus": 6
+              },
+              {
+                "measure": "M1",
+                "min_level": 2,
+                "bonus": 4
+              },
+              {
+                "measure": "M7",
+                "min_level": 2,
+                "bonus": 4
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "attack_id": "exfil",
+            "weights": {
+              "c": 0.5,
+              "i": 0.3,
+              "a": 0.2
+            },
+            "e_threshold": 24,
+            "bonus_measures": [
+              {
+                "measure": "M1",
+                "min_level": 2,
+                "bonus": 4
+              },
+              {
+                "measure": "M2",
+                "min_level": 2,
+                "bonus": 6
+              },
+              {
+                "measure": "M8",
+                "min_level": 2,
+                "bonus": 3
+              }
+            ]
+          }
+        ],
+        "risk_matrix": {
+          "cases": [
+            {
+              "id": "design_data",
+              "band": "medium",
+              "goal": "c",
+              "like_attack": "exfil"
+            },
+            {
+              "id": "audit_findings",
+              "band": "low",
+              "goal": "c"
+            },
+            {
+              "id": "data_trust",
+              "band": "high",
+              "goal": "i",
+              "like_attack": "manipulation"
+            },
+            {
+              "id": "production_day",
+              "band": "medium",
+              "goal": "a"
+            },
+            {
+              "id": "production_days",
+              "band": "high",
+              "goal": "a",
+              "like_attack": "ransomware"
+            },
+            {
+              "id": "production_week",
+              "band": "high",
+              "goal": "a"
+            },
+            {
+              "id": "oem_hold",
+              "band": "high",
+              "goal": "a"
+            },
+            {
+              "id": "single_pc",
+              "band": "low",
+              "goal": "a"
+            }
+          ]
+        }
+      },
+      "value_cases": {},
+      "chains": [
+        {
+          "attack": "ransomware",
+          "value": "produktionsbetrieb",
+          "goal": "a"
+        },
+        {
+          "attack": "manipulation",
+          "value": "auftragsdaten",
+          "goal": "i"
+        },
+        {
+          "attack": "exfil",
+          "value": "konstruktionsdaten",
+          "goal": "c"
+        }
       ]
     }
+  },
+  "giveaway": {
+    "manipulation": [
+      "manipul",
+      "sabot"
+    ]
   }
 }

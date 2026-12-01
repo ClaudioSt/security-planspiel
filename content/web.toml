@@ -313,6 +313,26 @@ headline_case_1 = "Konstruktionsdaten von MechTech im Netz aufgetaucht"
 headline_case_2 = "Datendiebe scheitern an MechTech"
 headline_case_3 = "Teile der MechTech-Daten abgeflossen"
 
+[web.reveal.manipulation]
+headline_case_1 = "Fehlerhafte Teile von MechTech beim Hauptkunden entdeckt"
+headline_case_2 = "MechTech entdeckt veränderte Fertigungsprogramme rechtzeitig"
+headline_case_3 = "MechTech ruft einen Teil seiner Lieferungen zurück"
+
+# Angriffe, die es nur in der Web-App gibt (web_scenarios.json). Aufbau wie attacks.<id>.revealed in texte.toml;
+# die Texte erscheinen erst mit dem Start der Welle und dürfen nur den eigenen Angriff nennen.
+[web.angriffe.manipulation]
+name = "Manipulation der Fertigung"
+narrative = "Über eine bekannte Schwachstelle sind Angreifer an die Steuerungen von MechTech gelangt und haben in den Fertigungsprogrammen unbemerkt Werte verändert. Die Maschinen laufen weiter, aber sie fertigen Teile außerhalb der Toleranz, und niemand weiß, seit wann. Ob die Manipulation rechtzeitig auffällt und wie viele fehlerhafte Teile den Hauptkunden erreichen, ermittelt ihr jetzt anhand eurer Sicherheitsmaßnahmen."
+cia_rationale = "Bei einer Manipulation zählt Integrität (I) am meisten: Die Daten sind noch da, aber falsch, und auf sie ist kein Verlass mehr. Vertraulichkeit (C) und Verfügbarkeit (A) zählen weniger."
+case_1 = "Eure Maßnahmen reichen nicht aus, die fehlerhaften Teile gehen an den Kunden."
+case_2 = "Ihr bemerkt und stoppt die Manipulation, bevor ein fehlerhaftes Teil das Werk verlässt."
+case_3 = "Ihr mindert die Auswirkungen teilweise."
+
+[web.angriffe.manipulation.bonus_reasons]
+M5 = "OT/IT-Segmentierung versperrt den Weg vom Büro zu den Steuerungen"
+M1 = "IAM/PAM regelt, wer Fertigungsprogramme ändern darf"
+M7 = "Patch Management schließt die Lücke, über die die Angreifer an die Steuerungen kamen"
+
 # Abzeichen (Gamification, zählt nie in die Spielwertung). Bedingungen und Punkte stehen in der Web-App
 # (data/gamification.json); hidden = an ein Ereignis (event) gebunden; der Server zeigt den Text erst ab dessen Welle.
 [web.badges.spurensucher]
@@ -909,6 +929,26 @@ motiv = "MechTech liefert termingenau an einen einzigen großen Kunden. Wer die 
 risiko = "Konstruktionsdaten und Prototypen für den Hauptkunden gelangen in fremde Hände."
 motiv = "Die Zeichnungen sind das Kapital von MechTech und führen direkt zu den Entwicklungen des Hauptkunden. Für Wettbewerber ist der kleine Zulieferer der leichtere Weg dorthin."
 
+# Zweites Szenario: Das Kronjuwel sind verlässliche Auftrags- und Fertigungsdaten. Die erste Welle gewichtet hier
+# die Verfügbarkeit am höchsten (abweichend vom Spiel vor Ort), deshalb eine eigene Begründung der Schutzziele.
+[web.szenarien.praezision]
+name = "Präzisionsfertiger (verlässliche Daten)"
+
+[web.szenarien.praezision.angriffe.ransomware]
+cia_rationale = "Bei Ransomware zählt hier die Verfügbarkeit (A) am stärksten: Verschlüsselte Systeme stehen still, und bei MechTech steht dann die Fertigung. Vertraulichkeit (C) zählt mit, weil Daten oft zusätzlich abgezogen werden; Integrität (I) zählt am wenigsten."
+
+[web.szenarien.praezision.ketten.ransomware]
+risiko = "Die Fertigung steht über Tage still, und die Lieferungen an den Hauptkunden bleiben aus."
+motiv = "Jede Stunde Stillstand kostet MechTech Geld und Vertrauen, ab wenigen Stunden drohen Vertragsstrafen. Wer so unter Zeitdruck steht, zahlt eher: Das macht die Firma für Erpresser lohnend."
+
+[web.szenarien.praezision.ketten.manipulation]
+risiko = "Aufträge und Fertigungsparameter werden unbemerkt verändert, und fehlerhafte Teile gehen an den Hauptkunden."
+motiv = "MechTech lebt davon, dass jedes Teil auf wenige Tausendstel Millimeter stimmt. Wer daran Zweifel sät, trifft die Firma dort, wo sie am meisten zu verlieren hat: Ein Wettbewerber gewinnt Aufträge, und der Schaden lässt sich nicht einfach aus einer Sicherung zurückholen."
+
+[web.szenarien.praezision.ketten.exfil]
+risiko = "Konstruktionsdaten und Prototypen für den Hauptkunden gelangen in fremde Hände."
+motiv = "Die Zeichnungen sind das Kapital von MechTech und führen direkt zu den Entwicklungen des Hauptkunden. Für Wettbewerber ist der kleine Zulieferer der leichtere Weg dorthin."
+
 # Fundstücke vor Ort (nur Web-App): Aushänge, Listen und Bücher, die es in den gedruckten Unterlagen nicht gibt.
 # Jede Zeile lässt sich wie ein Story-Satz anheften (Quelle web.funde.<id>.zeilen). Welche Zeilen Hinweise sind,
 # steht nur in content/web_clues.toml (Server); die übrigen Zeilen sind Alltag und damit Köder.
@@ -938,6 +978,7 @@ zeilen = [
     "Der File-Server zeigt nachts gelegentlich hohe Auslastung. Ursache nicht untersucht.",
     "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv, darunter eines mit Administratorrechten.",
     "Steuerungsrechner an Linie zwei: Der Hersteller liefert für das Betriebssystem keine Updates mehr.",
+    "Fertigungsprogramme liegen in einem Ordner, in den alle aus Produktion und Konstruktion schreiben dürfen. Wer eine Datei zuletzt geändert hat, wird nicht festgehalten.",
 ]
 
 [web.funde.schichtbuch]
@@ -951,6 +992,8 @@ zeilen = [
     "Update der Maschinensteuerung erneut verschoben: kein Stillstand eingeplant. Offen seit dem Frühjahr.",
     "Nachtschicht: Ein Techniker des Maschinenherstellers hat sich aus der Ferne aufgeschaltet. Angemeldet war das nicht.",
     "Neuer Auszubildender eingewiesen, Sicherheitsschuhe ausgegeben.",
+    "Qualitätsprüfung: Bei einer Charge lagen die Maße knapp außerhalb der Toleranz. Im Programm der Maschine stand ein anderer Wert als in der Freigabe. Wer ihn geändert hat, ließ sich nicht klären.",
+    "Die Software der Maschinensteuerungen ist auf dem Stand der Auslieferung. Der Hersteller hat seither mehrere Korrekturen veröffentlicht.",
 ]
 
 [web.funde.zugangsliste]

@@ -164,7 +164,8 @@ def test_server_part_has_cases_values_and_clues(cfg, export):
     assert set(server["cases"]) == {case.id for case in cfg.risk_matrix.cases}
     assert {"case", "answer", "band", "goal"} <= set(next(iter(server["cases"].values())))
     assert server["value_cases"]["konstruktionsdaten"] == {"c": "design_data", "i": "data_trust"}
-    assert {clue["attack"] for clue in server["clues"]} == set(cfg.attacks)
+    # the clue list covers the attacks of every web scenario, so the world looks the same whichever is drawn
+    assert {clue["attack"] for clue in server["clues"]} >= set(cfg.attacks)
     assert "faelle" not in str(export["content.json"]["always"]["web"]["werte"])
 
 
@@ -394,6 +395,15 @@ WEB_CLUES_PATH = REPO_ROOT / "content" / "web_clues.toml"
 
 
 @pytest.fixture(scope="module")
+def pool():
+    """Attacks and bonus measures over all web scenarios: a find may hint at an attack only another scenario brings."""
+    from planspiel.config import read_raw_config
+    from planspiel.web_scenarios import build_pool, load_scenarios
+
+    return build_pool(read_raw_config(CONFIG_PATH), load_scenarios(REPO_ROOT / "web_scenarios.json"))
+
+
+@pytest.fixture(scope="module")
 def web_clues():
     from planspiel.web_content import load_web_clues
 
@@ -410,14 +420,14 @@ def test_finds_have_a_heading_and_unique_lines(cfg, content, web):
     assert "web.find" in _codes(check_web_texts(cfg, broken, content.terms, content.texts))
 
 
-def test_web_clues_pass_and_quote_the_finds(cfg, content, web, web_clues):
+def test_web_clues_pass_and_quote_the_finds(cfg, content, web, web_clues, pool):
     import dataclasses
 
     from planspiel.texts import load_clues
     from planspiel.web_content import check_web_clues
 
     printed = load_clues(REPO_ROOT / "content" / "clues.toml")
-    assert check_web_clues(cfg, web, web_clues, printed) == []
+    assert check_web_clues(cfg, web, web_clues, printed, pool) == []
     first = web_clues[0]
     for change, code in (
         ({"quote": "Dieser Satz steht in keinem Fundstück"}, "web_clues.quote_not_found"),
@@ -428,23 +438,23 @@ def test_web_clues_pass_and_quote_the_finds(cfg, content, web, web_clues):
         ({"weight": 3}, "web_clues.weight_above_print"),
     ):
         broken = (dataclasses.replace(first, **change),)
-        assert code in _codes(check_web_clues(cfg, web, broken, printed)), code
+        assert code in _codes(check_web_clues(cfg, web, broken, printed, pool)), code
 
 
-def test_every_attack_has_several_find_clues_from_two_finds(cfg, web_clues):
+def test_every_attack_has_several_find_clues_from_two_finds(pool, web_clues):
     """Several additional clues per attack, spread over at least two finds, so no single find gives an attack away."""
-    for attack_id in cfg.attacks:
+    for attack_id in pool.attack_ids:
         own = [clue for clue in web_clues if clue.attack == attack_id]
         assert len(own) >= 3, attack_id
         assert len({clue.source for clue in own}) >= 2, attack_id
 
 
-def test_find_clues_cover_every_bonus_measure(cfg, web_clues):
-    """Each measure that counts as a bonus against an attack is hinted at by a find, so the chain from a find to a
-    measure that mitigates the attack exists for every bonus measure."""
-    for wave in cfg.waves:
-        hinted = {m for clue in web_clues if clue.attack == wave.attack_id for m in clue.measures}
-        assert {entry.measure for entry in wave.bonus_measures} <= hinted, wave.attack_id
+def test_find_clues_cover_every_bonus_measure(pool, web_clues):
+    """Each measure that counts as a bonus against an attack (in any scenario) is hinted at by a find, so the chain
+    from a find to a measure that mitigates the attack exists for every bonus measure."""
+    for attack_id, measures in pool.countermeasures.items():
+        hinted = {m for clue in web_clues if clue.attack == attack_id for m in clue.measures}
+        assert set(measures) <= hinted, attack_id
 
 
 def test_every_find_mixes_clues_and_everyday_lines(web, web_clues):

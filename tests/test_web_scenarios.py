@@ -104,7 +104,6 @@ def test_every_attack_of_the_standard_scenario_has_a_chain_to_a_value(base_raw, 
         (("scenarios", "standard", "chains"), [], "scenario.chain_attacks"),
         (("default",), "fehlt", "scenario.default"),
         (("scenarios", "standard", "weight"), -1, "scenario.weight"),
-        (("scenarios", "standard", "weight"), 0, "scenario.weight"),
         (("scenarios", "standard", "paper"), False, "scenario.paper"),
         (("scenarios", "standard", "zusatz"), 1, "scenario.unknown_key"),
     ],
@@ -238,3 +237,130 @@ def test_a_second_scenario_gets_its_own_config_and_content(tmp_path, base_raw, d
     assert probe_content["waves"]["1"]["chain"]["value"] == "produktionsbetrieb"
     assert probe_content["waves"]["1"]["chain"]["goal"] == "a"
     assert json.loads((out / "content.json").read_text(encoding="utf-8"))["waves"]["1"]["chain"]["goal"] == "i"
+
+
+# --- the second scenario and the pool of attacks ---
+def _cfg(base_raw, data, scenario_id):
+    from planspiel.config import config_from_raw
+
+    return config_from_raw(scenario_raw_config(base_raw, data["scenarios"][scenario_id]), scenario_id)
+
+
+def test_no_scenario_can_be_drawn_is_refused(base_raw, data, web):
+    broken = copy.deepcopy(data)
+    for scenario in broken["scenarios"].values():
+        scenario["weight"] = 0
+    assert "scenario.weight" in _codes(check_scenarios(base_raw, broken, web))
+    # switching one scenario off is fine, e.g. the paper game when the web app should always differ
+    assert check_scenarios(base_raw, _changed(data, ("scenarios", "standard", "weight"), 0), web) == []
+
+
+def test_null_in_overrides_removes_a_key():
+    assert merge_overrides({"a": {"x": 1, "y": 2}}, {"a": {"x": None}}) == {"a": {"y": 2}}
+
+
+def test_second_scenario_hits_all_three_goals_and_has_an_integrity_attack(base_raw, data, web):
+    """The paper game has no attack whose main goal is integrity. The second scenario brings one, and its first
+    attack weighs availability highest, as that attack type does."""
+    cfg = _cfg(base_raw, data, "praezision")
+    chains = scenario_chains(cfg, web, data["scenarios"]["praezision"])
+    assert sorted(chain["goal"] for chain in chains) == ["a", "c", "i"]
+    assert [main_goals(cfg, wave.attack_id) for wave in cfg.waves] == [["a"], ["i"], ["c"]]
+    by_attack = {chain["attack"]: chain for chain in chains}
+    assert by_attack["manipulation"]["value"] == "auftragsdaten" and by_attack["manipulation"]["band"] == "high"
+    assert "ot" not in cfg.attacks and "manipulation" in cfg.attacks
+
+
+def test_every_scenario_has_the_same_unprotected_damage(base_raw, data):
+    """RoS divides by the same loss without protection in every scenario, so results stay comparable and the RoS
+    formula the players know holds whichever scenario is drawn."""
+    from planspiel import rules
+
+    totals = set()
+    for scenario_id in data["scenarios"]:
+        cfg = _cfg(base_raw, data, scenario_id)
+        totals.add(rules.base_losses(cfg.waves, cfg.attacks))
+    assert len(totals) == 1
+
+
+def test_scenarios_keep_measures_budgets_and_events(base_raw, data):
+    """A scenario changes what attacks and what they hit, never what the players can buy or what it costs."""
+    for scenario in data["scenarios"].values():
+        assert set(scenario["overrides"]) <= {"attacks", "waves", "risk_matrix"}
+
+
+def test_pool_covers_every_attack_and_its_stems(base_raw, data):
+    from planspiel.web_scenarios import build_pool
+
+    pool = build_pool(base_raw, data)
+    assert set(pool.attack_ids) == {"ransomware", "ot", "exfil", "manipulation"}
+    assert pool.countermeasures["manipulation"] == {"M5", "M1", "M7"}
+    assert {"manipul", "manipulation", "ot"} <= set(pool.forbidden())
+    assert "manipul" not in pool.forbidden("manipulation") and "ransomware" in pool.forbidden("manipulation")
+    assert "scenario.giveaway" in _codes(check_scenarios(base_raw, _changed(data, ("giveaway",), {"gibt_es_nicht": ["stamm"]}), load_web_texts(REPO_ROOT / "content" / "web.toml")))
+
+
+def test_web_texts_never_name_an_attack_of_any_scenario(base_raw, data, web):
+    """The veil covers the whole pool: a text the players see before a wave must not name an attack that only another
+    scenario brings, and a revealed text names only its own attack."""
+    from planspiel.texts import load_content
+    from planspiel.web_content import check_web_texts
+    from planspiel.web_scenarios import build_pool
+
+    content = load_content(REPO_ROOT / "content")
+    cfg = load_config(CONFIG_PATH)
+    pool = build_pool(base_raw, data)
+    assert check_web_texts(cfg, web, content.terms, content.texts, pool) == []
+    texts = copy.deepcopy(web.data)
+    texts["web"]["mentor"]["analyse"]["paragraphs"][0] += " Achte auf manipulierte Programme."
+    assert "web.giveaway" in _codes(check_web_texts(cfg, Texts(texts), content.terms, content.texts, pool))
+    texts = copy.deepcopy(web.data)
+    texts["web"]["angriffe"]["manipulation"]["narrative"] += " Dahinter steckt Ransomware."
+    assert "web.giveaway" in _codes(check_web_texts(cfg, Texts(texts), content.terms, content.texts, pool))
+
+
+def test_web_only_attack_needs_all_its_texts(base_raw, data, web):
+    from planspiel.texts import load_content
+
+    texts = load_content(REPO_ROOT / "content").texts
+    assert check_scenarios(base_raw, data, web, texts) == []
+    for path in (("angriffe", "manipulation", "narrative"), ("angriffe", "manipulation", "bonus_reasons", "M1"), ("reveal", "manipulation", "headline_case_2")):
+        broken = copy.deepcopy(web.data)
+        node = broken["web"]
+        for part in path[:-1]:
+            node = node[part]
+        del node[path[-1]]
+        assert "scenario.attack_text" in _codes(check_scenarios(base_raw, data, Texts(broken), texts)), path
+
+
+def test_export_of_the_second_scenario(export, data):
+    """Own config, content and golden cases; the same always-visible world, clue list, chat knowledge and answer
+    filter as the paper game, so nothing tells the scenarios apart before the first wave."""
+    standard = export["content.json"]
+    second = export["scenarios/praezision/content.json"]
+    assert second["always"] == standard["always"]
+    for part in ("clues", "chat", "filter"):
+        assert second["server"][part] == standard["server"][part], part
+    assert "angriffe" not in standard["always"]["web"]
+    assert "manipul" in standard["server"]["filter"]["substrings"]
+    assert second["waves"]["2"]["attack_id"] == "manipulation"
+    assert second["waves"]["2"]["attack"]["name"] and second["waves"]["2"]["headlines"]["headline_case_1"]
+    assert set(second["waves"]["2"]["attack"]["bonus_reasons"]) == {"M5", "M1", "M7"}
+    # the first attack is the same type as on paper, but this scenario weighs its goals differently and says so
+    assert second["waves"]["1"]["attack"]["cia_rationale"] != standard["waves"]["1"]["attack"]["cia_rationale"]
+    assert second["waves"]["1"]["attack"]["narrative"] == standard["waves"]["1"]["attack"]["narrative"]
+    golden = export["scenarios/praezision/golden.json"]
+    assert len(golden["cases"]) > 100
+    assert "golden.json" in export and export["golden.json"]["cases"] != golden["cases"]
+    assert export["scenarios.json"]["scenarios"]["praezision"]["dir"] == "scenarios/praezision"
+
+
+def test_cli_writes_a_scenario_config_the_balance_tools_can_load(tmp_path, capsys):
+    from planspiel.cli import main
+
+    out = tmp_path / "praezision.json"
+    assert main(["web-szenario", "--name", "praezision", "--out", str(out)]) == 0
+    assert "praezision" in capsys.readouterr().out
+    cfg = load_config(out)
+    assert [wave.attack_id for wave in cfg.waves] == ["ransomware", "manipulation", "exfil"]
+    assert main(["web-szenario", "--name", "gibt_es_nicht", "--out", str(out)]) == 1

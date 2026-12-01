@@ -284,7 +284,7 @@ def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> D
     from planspiel.web_content import (
         WEB_CLUES_FILE, WEB_FILE, build_content, check_web_clues, check_web_texts, load_web_clues, load_web_texts,
     )
-    from planspiel.web_scenarios import SCENARIOS_FILE, check_scenarios, load_scenarios, scenario_raw_config
+    from planspiel.web_scenarios import SCENARIOS_FILE, build_pool, check_scenarios, load_scenarios, scenario_raw_config
 
     config_path = FsPath(config_path)
     content_dir = FsPath(content_dir) if content_dir else config_path.parent / "content"
@@ -294,9 +294,10 @@ def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> D
     web = load_web_texts(content_dir / WEB_FILE)
     scenarios_path = config_path.parent / SCENARIOS_FILE
     scenario_data = load_scenarios(scenarios_path)
-    issues = check_web_texts(cfg, web, content_files.terms, content_files.texts)
-    issues += check_web_clues(cfg, web, load_web_clues(content_dir / WEB_CLUES_FILE), load_clues(content_dir / "clues.toml"))
-    issues += check_scenarios(base_raw, scenario_data, web)
+    pool = build_pool(base_raw, scenario_data)
+    issues = check_web_texts(cfg, web, content_files.terms, content_files.texts, pool)
+    issues += check_web_clues(cfg, web, load_web_clues(content_dir / WEB_CLUES_FILE), load_clues(content_dir / "clues.toml"), pool)
+    issues += check_scenarios(base_raw, scenario_data, web, content_files.texts)
     if issues:
         raise WebContentError(issues)
 
@@ -306,10 +307,13 @@ def build_export(config_path: FsPath, content_dir: Optional[FsPath] = None) -> D
     for scenario_id, scenario in scenario_data["scenarios"].items():
         raw = scenario_raw_config(base_raw, scenario)
         scenario_cfg = config_from_raw(raw, f"{SCENARIOS_FILE}:{scenario_id}")
-        scenario_content = build_content(scenario_cfg, content_dir, scenario_id, scenario)
+        scenario_content = build_content(scenario_cfg, content_dir, scenario_id, scenario, pool)
         prefix = "" if scenario_id == default_id else f"scenarios/{scenario_id}/"
         files[f"{prefix}config.json"] = _jsonable(raw)
         files[f"{prefix}content.json"] = scenario_content
+        if prefix:
+            # The TypeScript engine must reproduce every scenario exactly, not only the paper game.
+            files[f"{prefix}golden.json"] = build_golden(scenario_cfg)
         index["scenarios"][scenario_id] = {"weight": scenario["weight"], "paper": bool(scenario.get("paper")), "dir": prefix.rstrip("/")}
     content = files["content.json"]
     golden = build_golden(cfg)

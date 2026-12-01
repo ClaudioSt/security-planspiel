@@ -2,7 +2,8 @@
 # die Balance-Prüfung der gedruckten Hinweise (BAL-07) bleiben unberührt. Der Export hängt diese Einträge an
 # server.clues an; die Datei nennt die Angriffe und erreicht die Spielenden nie.
 # Prüfung (planspiel.web_content.check_web_clues): source ist web.funde.<id>.zeilen in web.toml, quote steht dort
-# wörtlich (mindestens 15 Zeichen), why ist nicht leer, measures sind Bonus-Maßnahmen des Angriffs. Das Gewicht
+# wörtlich (mindestens 15 Zeichen), why ist nicht leer, measures sind Bonus-Maßnahmen des Angriffs (in irgendeinem Szenario aus web_scenarios.json).
+# Dieselbe Zeile darf auf zwei Angriffe zeigen (je ein Eintrag); welcher davon eintritt, entscheidet das Szenario. Das Gewicht
 # folgt clues.toml: Je Maßnahme höchstens das dort vergebene Höchstgewicht.
 
 [[clue]]
@@ -140,3 +141,61 @@ quote = "Angemeldet war das nicht"
 why = "Ein Dritter schaltet sich unangekündigt auf: Die Zugriffe der Lieferanten sind nicht geregelt."
 measures = ["M8"]
 weight = 1
+
+# Angriff nur in Web-Szenarien: Manipulation der Fertigung (und eine Zeile, die zusätzlich auf die OT-Störung zeigt)
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Im Programm der Maschine stand ein anderer Wert als in der Freigabe"
+why = "Ein Fertigungswert wurde verändert, und niemand kann sagen, von wem: Es ist nicht geregelt und nicht nachweisbar, wer Programme ändern darf."
+measures = ["M1"]
+weight = 2
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.tickets.zeilen"
+quote = "in den alle aus Produktion und Konstruktion schreiben dürfen"
+why = "Jede und jeder kann Fertigungsprogramme ändern: Es fehlt eine Regelung, wer das darf, und ein Nachweis, wer es getan hat."
+measures = ["M1"]
+weight = 2
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Vom Büro-PC des Meisters lässt sich jede Maschinensteuerung direkt aufrufen"
+why = "Von jedem Büro-PC führt ein direkter Weg zu den Steuerungen: Wer im Büronetz ist, kann Werte an den Maschinen verändern."
+measures = ["M5"]
+weight = 3
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Der Hersteller hat seither mehrere Korrekturen veröffentlicht"
+why = "Bekannte Lücken in den Steuerungen sind nie geschlossen worden: Über sie lassen sich Programme und Werte verändern."
+measures = ["M7"]
+weight = 2
+
+[[clue]]
+attack = "ot"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Der Hersteller hat seither mehrere Korrekturen veröffentlicht"
+why = "Bekannte Lücken in den Steuerungen sind nie geschlossen worden: Über sie lässt sich die Fertigung stören."
+measures = ["M7"]
+weight = 2
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.schichtbuch.zeilen"
+quote = "Update der Maschinensteuerung erneut verschoben"
+why = "Updates der Steuerungen werden immer wieder verschoben: Bekannte Schwachstellen bleiben offen."
+measures = ["M7"]
+weight = 2
+
+[[clue]]
+attack = "manipulation"
+source = "web.funde.tickets.zeilen"
+quote = "Mehrere Benutzerkonten ehemaliger Mitarbeitender sind noch aktiv"
+why = "Vergessene Konten mit weitreichenden Rechten erlauben Änderungen, die niemand einer Person zuordnen kann."
+measures = ["M1"]
+weight = 2

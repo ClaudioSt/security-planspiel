@@ -368,6 +368,29 @@ def _print_command(
     return 0
 
 
+def _web_scenario_command(config: str, name: str, out: str) -> int:
+    """Writes the config of one web scenario as a candidate for the balance tools (gate, pytest -m balance)."""
+    import json
+    from fractions import Fraction
+
+    from planspiel.config import read_raw_config
+    from planspiel.web_scenarios import SCENARIOS_FILE, load_scenarios, scenario_raw_config
+
+    data = load_scenarios(Path(config).parent / SCENARIOS_FILE)
+    if name not in data.get("scenarios", {}):
+        print(f"ERROR Szenario '{name}' fehlt in {SCENARIOS_FILE} (vorhanden: {', '.join(data.get('scenarios', {}))})")
+        return 1
+    raw = scenario_raw_config(read_raw_config(Path(config)), data["scenarios"][name])
+
+    def plain(value):
+        return (int(value) if value.denominator == 1 else float(value)) if isinstance(value, Fraction) else str(value)
+
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps(raw, ensure_ascii=False, indent=2, default=plain) + "\n", encoding="utf-8", newline="\n")
+    print(f"Config des Web-Szenarios '{name}' nach {out}")
+    return 0
+
+
 def _export_web_command(config: str, out: str) -> int:
     from planspiel.export_web import WebContentError, write_export
 
@@ -504,6 +527,14 @@ def main(argv: list[str] | None = None) -> int:
         "--config", default="simulation_config.json", help="Pfad zur Konfigurationsdatei."
     )
     export_web_parser.add_argument("--out", required=True, help="Zielverzeichnis.")
+    web_scenario_parser = subparsers.add_parser(
+        "web-szenario", help="Schreibt die Config eines Web-Szenarios als Kandidat für die Balance-Prüfung."
+    )
+    web_scenario_parser.add_argument(
+        "--config", default="simulation_config.json", help="Pfad zur Konfigurationsdatei."
+    )
+    web_scenario_parser.add_argument("--name", required=True, help="Kennung des Szenarios in web_scenarios.json.")
+    web_scenario_parser.add_argument("--out", required=True, help="Zieldatei.")
     print_parser = subparsers.add_parser(
         "print", help="Baut alle Druckmaterialien (LaTeX → PDF) aus Konfiguration und Texten."
     )
@@ -532,6 +563,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 0
+    if args.command == "web-szenario":
+        return _web_scenario_command(args.config, args.name, args.out)
     if args.command == "export-web":
         return _export_web_command(args.config, args.out)
     if args.command == "print":

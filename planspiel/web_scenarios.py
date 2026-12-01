@@ -13,13 +13,22 @@ ends in the highest band: the crown jewel of the scenario. The scenario marked `
 
 Texts (name for the facilitator, risk and motive per chain) live in `content/web.toml` under `web.szenarien.<id>`.
 Nothing here computes a game formula.
+
+Balance of a scenario: write its config as a candidate and hand it to the existing tools,
+    uv run planspiel web-szenario --name <id> --out build/<id>.json
+    uv run planspiel gate --config build/<id>.json
+    uv run pytest tests -m balance --planspiel-config build/<id>.json
+`test_the_configured_clue_mapping_is_complete` does not apply to a scenario with a web-only attack: it reads the
+printed clue matrix (clues.toml), which knows only the paper attacks; tests/test_web_content.py checks instead that a
+find hints at every bonus measure of every attack of every scenario.
 """
 import copy
 import json
 import re
 from fractions import Fraction
 from pathlib import Path
-from typing import Dict, List
+from dataclasses import dataclass, field
+from typing import Dict, List, Tuple
 
 from planspiel import rules
 from planspiel.config import Config, config_from_raw
@@ -32,15 +41,50 @@ GOALS = ("c", "i", "a")
 _ID = re.compile(r"[a-z][a-z0-9_]*\Z")
 
 
+@dataclass(frozen=True)
+class Pool:
+    """Everything the scenarios can bring, for checks that must hold whichever scenario is drawn: the attack ids,
+    the bonus measures per attack and the extra giveaway stems of the web-only attacks."""
+
+    attack_ids: Tuple[str, ...]
+    countermeasures: Dict[str, frozenset] = field(default_factory=dict)
+    stems: Dict[str, Tuple[str, ...]] = field(default_factory=dict)
+
+    def forbidden(self, own: str | None = None) -> Tuple[str, ...]:
+        """Attack ids and stems that give an attack away; with `own`, those of every other attack."""
+        ids = [attack_id for attack_id in self.attack_ids if attack_id != own]
+        return tuple(ids + [stem for attack_id, stems in self.stems.items() if attack_id != own for stem in stems])
+
+
+def build_pool(base_raw: Dict, data: Dict) -> Pool:
+    """Pool over all scenarios whose config is valid (invalid ones are reported by `check_scenarios`)."""
+    attack_ids: List[str] = []
+    bonus: Dict[str, set] = {}
+    for scenario_id, scenario in data.get("scenarios", {}).items():
+        try:
+            cfg = config_from_raw(scenario_raw_config(base_raw, scenario), f"{SCENARIOS_FILE}:{scenario_id}")
+        except (ConfigError, AttributeError, TypeError):
+            continue
+        for wave in cfg.waves:
+            if wave.attack_id not in attack_ids:
+                attack_ids.append(wave.attack_id)
+            bonus.setdefault(wave.attack_id, set()).update(entry.measure for entry in wave.bonus_measures)
+    stems = {attack_id: tuple(str(stem).lower() for stem in stems) for attack_id, stems in data.get("giveaway", {}).items()}
+    return Pool(tuple(attack_ids), {attack_id: frozenset(measures) for attack_id, measures in bonus.items()}, stems)
+
+
 def load_scenarios(path: Path) -> Dict:
     return json.loads(Path(path).read_text(encoding="utf-8"), parse_float=Fraction)
 
 
 def merge_overrides(base: Dict, overrides: Dict) -> Dict:
-    """Deep copy of `base` with `overrides` laid over it: dicts merge key by key, everything else (lists) replaces."""
+    """Deep copy of `base` with `overrides` laid over it: dicts merge key by key, null removes a key, everything else
+    (lists) replaces."""
     merged = copy.deepcopy(base)
     for key, value in overrides.items():
-        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+        if value is None:
+            merged.pop(key, None)
+        elif isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key] = merge_overrides(merged[key], value)
         else:
             merged[key] = copy.deepcopy(value)
@@ -85,7 +129,10 @@ def scenario_chains(cfg: Config, web: Texts, scenario: Dict) -> List[Dict]:
     return chains
 
 
-def check_scenarios(base_raw: Dict, data: Dict, web: Texts) -> List[Issue]:
+ATTACK_TEXT_KEYS = ("name", "narrative", "cia_rationale", "case_1", "case_2", "case_3")
+
+
+def check_scenarios(base_raw: Dict, data: Dict, web: Texts, texts: Texts | None = None) -> List[Issue]:
     issues: List[Issue] = []
     scenarios = data.get("scenarios")
     if not isinstance(scenarios, dict) or not scenarios:
@@ -115,11 +162,48 @@ def check_scenarios(base_raw: Dict, data: Dict, web: Texts) -> List[Issue]:
             issues += [Issue("error", f"scenario.config.{issue.code}", f"{path}.overrides.{issue.path}", issue.message) for issue in error.issues]
             continue
         issues += _check_chains(cfg, web, scenario, scenario_id, werte)
+        issues += _check_attack_texts(cfg, web, texts, scenario_id)
     if not any(isinstance(s, dict) and isinstance(s.get("weight"), int) and s["weight"] > 0 for s in scenarios.values()):
         issues.append(Issue("error", "scenario.weight", "scenarios", "Kein Szenario kann gezogen werden"))
+    pool = build_pool(base_raw, data)
+    for attack_id, stems in data.get("giveaway", {}).items():
+        if attack_id not in pool.attack_ids or not isinstance(stems, list) or any(not isinstance(x, str) or len(x) < 5 for x in stems):
+            issues.append(Issue("error", "scenario.giveaway", f"giveaway.{attack_id}", "Wortstämme (ab fünf Zeichen) eines Angriffs der Szenarien"))
     known = set(scenarios)
     for scenario_id in (set(web.subtree("web.szenarien")) if web.has("web.szenarien") else set()) - known:
         issues.append(Issue("error", "scenario.text", f"web.szenarien.{scenario_id}", "Text ohne Szenario"))
+    return issues
+
+
+def _check_attack_texts(cfg: Config, web: Texts, texts: Texts | None, scenario_id: str) -> List[Issue]:
+    """Every attack of the scenario has its revealed texts (texte.toml or web.angriffe), a reason for every bonus
+    measure and the three headlines."""
+    issues: List[Issue] = []
+    for wave in cfg.waves:
+        attack_id = wave.attack_id
+        own = f"web.angriffe.{attack_id}"
+        if web.has(own):
+            revealed = web.subtree(own)
+        elif texts is not None and texts.has(f"attacks.{attack_id}.revealed"):
+            revealed = texts.subtree(f"attacks.{attack_id}.revealed")
+        elif texts is None:
+            continue
+        else:
+            issues.append(Issue("error", "scenario.attack_text", own, "Texte des Angriffs fehlen (web.angriffe)"))
+            continue
+        scenario_own = f"web.szenarien.{scenario_id}.angriffe.{attack_id}"
+        if web.has(scenario_own):
+            revealed = {**revealed, **web.subtree(scenario_own)}
+        for key in ATTACK_TEXT_KEYS:
+            if not str(revealed.get(key, "")).strip():
+                issues.append(Issue("error", "scenario.attack_text", f"{own}.{key}", "Text des Angriffs fehlt"))
+        reasons = revealed.get("bonus_reasons", {})
+        for entry in wave.bonus_measures:
+            if not str(reasons.get(entry.measure, "")).strip():
+                issues.append(Issue("error", "scenario.attack_text", f"{own}.bonus_reasons.{entry.measure}", "Begründung des Bonus fehlt"))
+        for case in (1, 2, 3):
+            if not web.has(f"web.reveal.{attack_id}.headline_case_{case}"):
+                issues.append(Issue("error", "scenario.attack_text", f"web.reveal.{attack_id}.headline_case_{case}", "Schlagzeile fehlt"))
     return issues
 
 

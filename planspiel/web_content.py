@@ -30,7 +30,7 @@ PLACEHOLDERS = {"beratung"}
 GOALS = ("c", "i", "a")
 EXPRESSIONS = ("neutral", "erfreut", "besorgt")
 _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
-_CHAIN_TEXT = re.compile(r"web\.szenarien\.[^.]+\.ketten\.[^.]+\.")
+_CHAIN_TEXT = re.compile(r"web\.szenarien\.[^.]+\.(ketten|angriffe)\.[^.]+\.")
 # Player-facing sheets only; facilitator sheets (cheat sheet, schedule, debrief guide, was-neu, Probelauf) stay out.
 PLAYER_SHEETS = ("angriff", "budget", "ros", "teamheft", "register", "tracking", "welle", "backup_recovery", "karten", "eventkarten", "labels")
 REQUIRED_MENTOR = ("intro", "analyse", "uebung", "planung", "welle", "fenster", "abschluss", "debrief")
@@ -90,10 +90,13 @@ def load_web_clues(path: Path) -> tuple[Clue, ...]:
     return load_clues(path) if path.exists() else ()
 
 
-def check_web_clues(cfg: Config, web: Texts, clues: tuple[Clue, ...], print_clues: tuple[Clue, ...] = ()) -> List[Issue]:
-    """Clues of the finds: verbatim quote of a find line, a reason, bonus measures of the attack, weights as in clues.toml."""
+def check_web_clues(cfg: Config, web: Texts, clues: tuple[Clue, ...], print_clues: tuple[Clue, ...] = (), pool=None) -> List[Issue]:
+    """Clues of the finds: verbatim quote of a find line, a reason, bonus measures of the attack, weights as in
+    clues.toml. With a `pool` the attacks and bonus measures of every scenario count, not only those of `cfg`."""
     issues: List[Issue] = []
     bonus = {wave.attack_id: {entry.measure for entry in wave.bonus_measures} for wave in cfg.waves}
+    if pool is not None:
+        bonus = {attack_id: set(measures) for attack_id, measures in pool.countermeasures.items()}
     ceiling: Dict[str, int] = {}
     for clue in print_clues:
         for measure_id in clue.measures:
@@ -123,9 +126,10 @@ def check_web_clues(cfg: Config, web: Texts, clues: tuple[Clue, ...], print_clue
         limits = [ceiling[m] for m in clue.measures if m in bonus[clue.attack] and m in ceiling]
         if limits and clue.weight > max(limits):
             issues.append(Issue("error", "web_clues.weight_above_print", path, "Gewicht höher als in clues.toml für diese Maßnahme"))
-        if (clue.source, clue.quote) in seen:
+        # The same line may point to two attacks (one entry each); twice for the same attack is a mistake.
+        if (clue.attack, clue.source, clue.quote) in seen:
             issues.append(Issue("error", "web_clues.duplicate", path, "Doppelter Hinweis"))
-        seen.add((clue.source, clue.quote))
+        seen.add((clue.attack, clue.source, clue.quote))
     return issues
 
 
@@ -145,7 +149,7 @@ def scene_quotes(web: Texts) -> List[tuple]:
     return found
 
 
-def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts | None = None) -> List[Issue]:
+def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts | None = None, pool=None) -> List[Issue]:
     issues: List[Issue] = []
     if texts is not None:
         for path, source, index in scene_quotes(web):
@@ -157,7 +161,9 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
         lines = entry.get("zeilen") if isinstance(entry, dict) else None
         if not isinstance(entry, dict) or not entry.get("heading") or not isinstance(lines, list) or not lines or len(set(lines)) != len(lines):
             issues.append(Issue("error", "web.find", f"web.funde.{find_id}", "Fundstück braucht heading und eindeutige zeilen"))
-    attack_ids = tuple(cfg.attacks)
+    # With a pool (web scenarios) the veil covers every attack any scenario can bring, and their extra stems.
+    attack_ids = tuple(pool.attack_ids) if pool is not None else tuple(cfg.attacks)
+    veiled_terms = tuple(pool.forbidden()) if pool is not None else attack_ids
     for chapter in REQUIRED_MENTOR:
         if not web.has(f"web.mentor.{chapter}.title"):
             issues.append(Issue("error", "web.missing", f"web.mentor.{chapter}.title", "Kapiteltext fehlt"))
@@ -175,13 +181,16 @@ def check_web_texts(cfg: Config, web: Texts, terms: GiveawayTerms, texts: Texts 
                 issues.append(Issue("error", "web.placeholder", key, f"Unbekannter Platzhalter {{{name}}}"))
         parts = key.split(".")
         # Revealed with the wave: the headlines and the chain texts of a scenario (risk, motive) of one attack.
-        own = parts[2] if key.startswith("web.reveal.") else parts[4] if _CHAIN_TEXT.match(key) else None
+        own = (
+            parts[2] if key.startswith(("web.reveal.", "web.angriffe."))
+            else parts[4] if _CHAIN_TEXT.match(key) else None
+        )
         if own is not None:
-            others = tuple(a for a in attack_ids if a != own)
+            others = tuple(pool.forbidden(own)) if pool is not None else tuple(a for a in attack_ids if a != own)
             hits = [h for h in giveaway_hits(text, terms, others, profile="story") if h in {o.lower() for o in others}]
             hits += _other_attack_terms(text, own, terms)
         else:
-            hits = giveaway_hits(text, terms, attack_ids, profile="story")
+            hits = giveaway_hits(text, terms, veiled_terms, profile="story")
         if hits:
             issues.append(Issue("error", "web.giveaway", key, f"Verbotener Begriff: {', '.join(sorted(set(hits)))}"))
 
@@ -262,9 +271,10 @@ def _without(node: Dict, *keys: str) -> Dict:
     return copied
 
 
-def filter_spec(cfg: Config, terms: GiveawayTerms) -> Dict:
-    """The story-profile forbidden terms as plain lists, so the server can filter chat answers the same way."""
-    ids = [attack_id.lower() for attack_id in cfg.attacks]
+def filter_spec(cfg: Config, terms: GiveawayTerms, pool=None) -> Dict:
+    """The story-profile forbidden terms as plain lists, so the server can filter chat answers the same way. With a
+    pool the filter covers the attacks of every scenario: a figure must not name an attack that another play brings."""
+    ids = [attack_id.lower() for attack_id in (pool.forbidden() if pool is not None else cfg.attacks)]
     substrings = {term.lower() for term in terms.substrings} | {name for name in ids if len(name) >= 5}
     tokens = {term.lower() for term in terms.tokens} | {name for name in ids if len(name) < 5}
     substrings -= {term.lower() for term in terms.story_exception_substrings}
@@ -323,7 +333,22 @@ def chat_knowledge(web: Texts) -> Dict:
     return out
 
 
-def build_content(cfg: Config, content_dir: Path, scenario_id: str | None = None, scenario: Dict | None = None) -> Dict:
+def attack_texts(texts: Texts, web: Texts, attack_id: str, scenario_id: str | None = None) -> Dict:
+    """Revealed texts of an attack: from texte.toml (paper attacks) or web.angriffe (web-only attacks), with the
+    scenario's own wording laid over them (e.g. the goals an attack hits when the scenario weighs them differently)."""
+    if web.has(f"web.angriffe.{attack_id}"):
+        revealed = copy.deepcopy(web.subtree(f"web.angriffe.{attack_id}"))
+    else:
+        revealed = copy.deepcopy(texts.subtree(f"attacks.{attack_id}.revealed"))
+    own_key = f"web.szenarien.{scenario_id}.angriffe.{attack_id}"
+    if scenario_id is not None and web.has(own_key):
+        revealed.update(copy.deepcopy(web.subtree(own_key)))
+    return revealed
+
+
+def build_content(
+    cfg: Config, content_dir: Path, scenario_id: str | None = None, scenario: Dict | None = None, pool=None,
+) -> Dict:
     """`cfg` is the config of the scenario; with a scenario the waves carry their chain and the server its overview."""
     from planspiel.web_scenarios import scenario_chains, scenario_value_cases
 
@@ -332,7 +357,7 @@ def build_content(cfg: Config, content_dir: Path, scenario_id: str | None = None
     clues = load_clues(content_dir / "clues.toml") + load_web_clues(content_dir / WEB_CLUES_FILE)
 
     # Scenario names and chains never go into the always-visible part: they would tell which attacks come.
-    web_public = _without(web.subtree("web"), "reveal", "chat", "szenarien")
+    web_public = _without(web.subtree("web"), "reveal", "chat", "szenarien", "angriffe")
     werte = web_public.get("werte", {})
     web_public["werte"] = {value_id: _without(entry, "faelle") for value_id, entry in werte.items()}
     chains = scenario_chains(cfg, web, scenario) if scenario is not None else []
@@ -356,7 +381,7 @@ def build_content(cfg: Config, content_dir: Path, scenario_id: str | None = None
         attack_id = wave.attack_id
         waves[str(wave.wave_id)] = {
             "attack_id": attack_id,
-            "attack": texts.subtree(f"attacks.{attack_id}.revealed"),
+            "attack": attack_texts(texts, web, attack_id, scenario_id),
             "headlines": web.subtree(f"web.reveal.{attack_id}"),
             "events": {event.id: texts.subtree(f"events.{event.id}") for event in cfg.events.get(wave.wave_id, [])},
         }
@@ -378,7 +403,7 @@ def build_content(cfg: Config, content_dir: Path, scenario_id: str | None = None
 
     server = {
         "chat": chat_knowledge(web),
-        "filter": filter_spec(cfg, load_content(content_dir).terms),
+        "filter": filter_spec(cfg, load_content(content_dir).terms, pool),
         "cases": cases,
         "bands": [{"id": band.id, "min_k": band.minimum} for band in cfg.risk_matrix.bands] if cfg.risk_matrix else [],
         "value_cases": value_cases,
